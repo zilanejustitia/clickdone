@@ -8,8 +8,12 @@ const categories = [
   {id:'data',name:'Data & Study Support',short:'Data & Belajar',icon:'chart',desc:'Bantuan praktis spreadsheet, grafik, dan sesi belajar.'},
   {id:'website',name:'Website Development',short:'Pengembangan Website',icon:'monitor',desc:'Paket website responsif. Domain, hosting, maintenance, backend/database, login, dashboard, payment gateway, dan layanan berbayar dihitung terpisah.'}
 ];
-const whatsappByCategory = {writing:'6281221656409',thesis:'6281221656409',data:'6281221656409',ppt:'62895321283030',design:'62895321283030',website:'62895321283030',video:'6282241763106'};
-const adminNames = { '6281221656409':'Admin 1','62895321283030':'Admin 2','6282241763106':'Admin 3' };
+const admins = [
+  {id:'main',name:'Admin Utama',number:'62895321283030',code:'A1',categories:['writing','thesis','ppt','design','data','website']},
+  {id:'video',name:'Admin Khusus Video Editing',number:'6282241763106',code:'A2',categories:['video']}
+];
+const whatsappByCategory = Object.fromEntries(admins.flatMap(admin=>admin.categories.map(category=>[category,admin.number])));
+const adminByNumber = Object.fromEntries(admins.map(admin=>[admin.number,admin]));
 const services = [
   ['proofreading','writing','Proofreading','Pemeriksaan typo, ejaan, tanda baca, dan konsistensi bahasa.',4000,'halaman'],
   ['language-edit','writing','Editing bahasa & kalimat','Perbaikan kejelasan kalimat, alur, dan keterbacaan tanpa mengubah substansi.',5000,'halaman'],
@@ -168,8 +172,8 @@ function submitCheckout(e){
   if(!selected.length){toast('Pilih tugas yang ingin diproses terlebih dahulu');return}
   const adminGroups={};
   selected.forEach(item=>{const service=product(item.id),number=whatsappByCategory[service.category];(adminGroups[number]??=[]).push({item,service,details:taskDetails(item.id)})});
-  const groupNumbers=Object.keys(adminGroups).sort((a,b)=>Number(adminNames[a].replace('Admin ',''))-Number(adminNames[b].replace('Admin ','')));
-  const codeSuffix=number=>`A${adminNames[number].replace('Admin ','')}`;
+  const groupNumbers=Object.keys(adminGroups).sort((a,b)=>admins.findIndex(admin=>admin.number===a)-admins.findIndex(admin=>admin.number===b));
+  const codeSuffix=number=>adminByNumber[number].code;
   const orderLinks=groupNumbers.map(number=>{
     const adminCode=`${activeOrder.code}-${codeSuffix(number)}`;
     const tasks=adminGroups[number];
@@ -180,8 +184,8 @@ function submitCheckout(e){
       const specifics=Object.entries(details).filter(([key,value])=>value&& !['deadline','brief','rushType'].includes(key)).map(([key,value])=>`${key}: ${value}`).join('; ')||'-';
       return `${index+1}. ${service.name}\nKategori: ${catById(service.category).name}\nJumlah: ${item.qty}${service.unit?` ${service.unit}`:''}\nHarga estimasi tugas: ${money(estimate)}${rush?` (${rush.label})`:''}\nDeadline tugas: ${details.deadline||'-'}\nBrief/instruksi: ${details.brief||'-'}\nDetail pekerjaan: ${specifics}`;
     }).join('\n\n');
-    const message=`Halo ${adminNames[number]}, saya ingin mengirim pesanan ClickDone.\n\nNama pelanggan: ${activeOrder.customer.name}\nNomor WhatsApp pelanggan: ${activeOrder.customer.phone}\nKode pesanan utama: ${activeOrder.code}\nKode kelompok admin: ${adminCode}\n\nRincian pekerjaan:\n${workDetails}\n\nSubtotal estimasi: ${money(subtotal)}\nTotal estimasi termasuk permintaan ekspres: ${money(totalEstimate)}\nHarga akhir akan dikonfirmasi admin setelah brief ditinjau.\n\nSetelah chat terbuka, saya akan melampirkan sendiri foto tugas, dokumen, materi, atau referensi dan menekan tombol Kirim.`;
-    return {number,admin:adminNames[number],code:adminCode,url:`https://wa.me/${number}?text=${encodeURIComponent(message)}`};
+    const message=`Hallo Donchie! 👋\n\nSaya ingin mengirim pesanan ClickDone.\n\nNama pelanggan: ${activeOrder.customer.name}\nNomor WhatsApp pelanggan: ${activeOrder.customer.phone}\nKode pesanan utama: ${activeOrder.code}\nKode kelompok admin: ${adminCode}\n\nRincian pekerjaan:\n${workDetails}\n\nSubtotal estimasi: ${money(subtotal)}\nTotal estimasi termasuk permintaan ekspres: ${money(totalEstimate)}\nHarga akhir akan dikonfirmasi admin setelah brief ditinjau.\n\nSetelah chat terbuka, saya akan melampirkan sendiri foto tugas, dokumen, materi, atau referensi dan menekan tombol Kirim.`;
+    return {number,admin:adminByNumber[number].name,code:adminCode,url:`https://wa.me/${number}?text=${encodeURIComponent(message)}`};
   });
   activeOrder.adminCodes=Object.fromEntries(orderLinks.map(link=>[link.number,link.code]));
   saveActiveOrder();
