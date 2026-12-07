@@ -1,11 +1,11 @@
 /* ClickDone catalog: edit service and package prices here. */
 const categories = [
-  {id:'writing',name:'Writing, Journal & Document Services',short:'Writing & Dokumen',icon:'file',desc:'Perapian, penyuntingan, dan dukungan teknis dokumen akademik.'},
-  {id:'thesis',name:'Thesis & Research Support',short:'Skripsi & Riset',icon:'cap',desc:'Pendampingan proses penelitian dan perapian dokumen skripsi.'},
-  {id:'ppt',name:'PPT & Presentation Design',short:'PPT & Presentasi',icon:'slides',desc:'Harga per slide mengikuti tingkat kompleksitas visual; total dapat menyesuaikan konten dan kebutuhan ilustrasi, animasi, serta revisi.'},
+  {id:'writing',name:'Writing, Journal & Document',short:'Writing & Dokumen',icon:'file',desc:'Perapian, penyuntingan, dan dukungan teknis dokumen akademik.'},
+  {id:'thesis',name:'Thesis & Research',short:'Skripsi & Riset',icon:'cap',desc:'Pendampingan proses penelitian dan perapian dokumen skripsi.'},
+  {id:'ppt',name:'PPT & Presentation',short:'PPT & Presentasi',icon:'slides',desc:'Harga per slide mengikuti tingkat kompleksitas visual; total dapat menyesuaikan konten dan kebutuhan ilustrasi, animasi, serta revisi.'},
   {id:'design',name:'Canva & Graphic Design',short:'Canva & Desain Grafis',icon:'palette',desc:'Desain sosial media, cetak, editorial, dan visual lainnya.'},
-  {id:'video',name:'CapCut & Video Editing',short:'Editing Video',icon:'video',desc:'Harga dasar mengasumsikan footage disediakan pelanggan. Pengambilan video, voice-over, efek kompleks, dan kebutuhan khusus dapat dikenakan biaya tambahan.'},
-  {id:'data',name:'Data & Study Support',short:'Data & Belajar',icon:'chart',desc:'Bantuan praktis spreadsheet, grafik, dan sesi belajar.'},
+  {id:'video',name:'Video Editing / CapCut',short:'Editing Video',icon:'video',desc:'Harga dasar mengasumsikan footage disediakan pelanggan. Pengambilan video, voice-over, efek kompleks, dan kebutuhan khusus dapat dikenakan biaya tambahan.'},
+  {id:'data',name:'Data & Excel',short:'Data & Belajar',icon:'chart',desc:'Bantuan praktis spreadsheet, grafik, dan sesi belajar.'},
   {id:'website',name:'Website Development',short:'Pengembangan Website',icon:'monitor',desc:'Paket website responsif. Domain, hosting, maintenance, backend/database, login, dashboard, payment gateway, dan layanan berbayar dihitung terpisah.'}
 ];
 const admins = [
@@ -70,13 +70,27 @@ const services = [
   ['software-mentoring','data','Pendampingan software','Sesi bantuan penggunaan software/aplikasi.',35000,'sesi'],
   ['landing-basic','website','Landing Page Basic','Satu halaman, maksimal 5 section, responsive, dan tombol WhatsApp.',250000,''],
   ['business-website','website','Business Website','Maksimal 5 halaman (Home, About, Services, Gallery, Contact), desain custom, responsive, dan tombol WhatsApp.',500000,''],
-  ['custom-website','website','Custom Website','Halaman/desain custom dan fitur interaktif atau form sesuai brief.',800000,'','Mulai dari']
-].map(([id,category,name,desc,price,unit,starting='',variable=false,variant=''])=>({id,category,name,desc,price,unit,starting,variable,variant}));
+  ['custom-website','website','Custom Website','Halaman/desain custom dan fitur interaktif atau form sesuai brief.',800000,'','Mulai dari'],
+  ['consult-doc','writing','Konsultasi dokumen','Diskusi kebutuhan dokumen dan pilihan layanan; tidak termasuk pengerjaan file.',20000,'sesi'],
+  ['consult-thesis-topic','thesis','Konsultasi judul & fokus penelitian','Diskusi fokus, ruang lingkup, dan kelayakan topik penelitian.',20000,'sesi'],
+  ['consult-thesis-method','thesis','Konsultasi struktur & metode penelitian','Diskusi struktur penelitian dan pemahaman metode.',25000,'sesi'],
+  ['full-thesis-assessment','thesis','Full Thesis Assessment','Konsultasi awal untuk memetakan kebutuhan, tahapan, dan ruang lingkup pendampingan.',35000,'sesi'],
+  ['full-thesis-assistant','thesis','Full Thesis Assistant','Estimasi pendampingan dari perencanaan hingga tahap akhir; ruang lingkup ditentukan setelah assessment.',1000000,'proyek'],
+  ['consult-ppt','ppt','Konsultasi konsep presentasi','Diskusi tujuan, audiens, alur, dan gaya visual presentasi.',20000,'sesi'],
+  ['fix-ppt','ppt','Perbaikan PPT existing','Perapian desain dan layout file presentasi yang sudah ada.',3000,'slide','Mulai dari'],
+  ['consult-design','design','Konsultasi konsep desain','Diskusi tema, ukuran, referensi, dan arah visual.',20000,'sesi'],
+  ['photobooth-frame','design','Photo Booth Frame Design','Desain frame sesuai tema acara, ukuran, warna, dan referensi.',25000,'desain','Mulai dari'],
+  ['consult-video','video','Konsultasi kebutuhan video','Diskusi tujuan, durasi, bahan, dan gaya editing.',20000,'sesi'],
+  ['consult-excel','data','Konsultasi Excel','Diskusi kebutuhan spreadsheet, formula, atau pengolahan data.',20000,'sesi'],
+  ['consult-website','website','Konsultasi ide & kebutuhan website','Diskusi tujuan, struktur halaman, target pengguna, dan fitur.',25000,'sesi'],
+  ['fix-website','website','Perbaikan website existing','Perbaikan tampilan atau fungsi setelah pemeriksaan.',50000,'','Mulai dari'],
+  ['website-section','website','Penambahan section/halaman','Penambahan bagian atau halaman; fitur backend kompleks dihitung terpisah.',25000,'section','Mulai dari']
+].map(([id,category,name,desc,price,unit,starting='',variable=false,variant=''])=>({id,category,name,desc,price,unit,starting,variable,variant,kind:/^(Konsultasi|Pendampingan|Bimbingan|Full Thesis Assessment)/i.test(name)?'consultation':'work',scope:desc,estimate:name==='Full Thesis Assistant',whatsappNumber:id==='photobooth-frame'?'6282241763106':undefined,quote:['consult-doc','consult-thesis-topic','consult-thesis-method','consult-ppt','fix-ppt','consult-design','photobooth-frame','consult-video','consult-excel','consult-website','fix-website','website-section'].includes(id)}));
 const packages = [
-  {id:'pack-ppt',category:'ppt',name:'PPT Starter Pack',price:75000,normalPrice:80000,unit:'paket',desc:['10 slide PPT paket Creative'],icon:'✳'},
-  {id:'pack-social',category:'design',name:'Social Media Starter',price:65000,normalPrice:70000,unit:'paket',desc:['2 desain feed','1 desain story'],icon:'✿'},
-  {id:'pack-video',category:'video',name:'Video Starter',price:90000,normalPrice:100000,unit:'paket',desc:['1 video maksimal 60 detik','Subtitle, musik sederhana, dan transisi'],icon:'▶'},
-  {id:'pack-document',category:'writing',name:'Document Care Pack',price:45000,normalPrice:50000,unit:'paket',desc:['Proofreading dan formatting untuk 5 halaman'],icon:'▤'}
+  {id:'pack-ppt',category:'ppt',name:'PPT Starter Pack',price:75000,normalPrice:80000,quote:true,unit:'paket',desc:['10 slide PPT paket Creative'],icon:'✳'},
+  {id:'pack-social',category:'design',name:'Social Media Starter',price:50000,normalPrice:55000,quote:true,unit:'paket',desc:['2 desain feed','1 desain story'],icon:'✿'},
+  {id:'pack-video',category:'video',name:'Video Starter',price:75000,normalPrice:80000,quote:true,unit:'paket',desc:['1 video maksimal 60 detik','Subtitle, musik sederhana, dan transisi'],icon:'▶'},
+  {id:'pack-document',category:'writing',name:'Document Care Pack',price:27000,normalPrice:30000,quote:true,unit:'paket',desc:['Proofreading dan formatting untuk 5 halaman'],icon:'▤'}
 ];
 const additionalFees = [
   {id:'rush-24',name:'Pengerjaan selesai dalam 24 jam',rate:0.30,label:'+30%'},
@@ -135,12 +149,14 @@ function renderCatalog(){
   const groups=categories.map(category=>{
     const matches=services.filter(service=>service.category===category.id&&(!query||`${service.name} ${service.desc} ${category.name}`.toLowerCase().includes(query)));
     if((selected!=='all'&&selected!==category.id)||!matches.length)return '';
-    return `<article class="service-category" id="group-${category.id}"><div class="category-head"><span class="category-symbol">${icon(category.icon)}</span><div><h3>${category.name}</h3><p>${category.desc}</p></div><button class="category-view" data-scroll="group-${category.id}">Lihat layanan ↓</button></div><div class="service-list">${matches.map(service=>`<article class="service-card"><h4>${service.name}</h4><p class="service-desc">${service.desc}</p><div class="service-bottom"><span class="price">${service.starting?`<small>${service.starting} </small>`:''}${money(service.price)}${service.unit?`<small> / ${service.unit}</small>`:''}</span><div class="service-actions"><button class="detail-button" data-detail="${service.id}">Lihat Detail</button><button class="add-button" data-add="${service.id}">Tambah ke Keranjang +</button></div></div></article>`).join('')}</div></article>`;
+    const consultation=matches.filter(service=>service.kind==='consultation'),work=matches.filter(service=>service.kind!=='consultation');
+    const cards=list=>list.map(service=>`<article class="service-card"><h4>${service.name}</h4><p class="service-desc">${service.desc}</p><p class="scope-note"><b>Cakupan:</b> ${service.scope||service.desc}</p><div class="service-bottom"><span class="price">${service.quote?'Hubungi admin untuk penawaran':`${service.estimate?'Estimasi, bukan harga final · ':''}${service.starting?`${service.starting} `:''}${money(service.price)}${service.unit?` / ${service.unit}`:''}`}</span><div class="service-actions"><button class="detail-button" data-detail="${service.id}">Lihat Detail</button><button class="add-button" data-add="${service.id}">Pilih layanan +</button></div></div></article>`).join('');
+    return `<article class="service-category" id="group-${category.id}"><div class="category-head"><span class="category-symbol">${icon(category.icon)}</span><div><h3>${category.name}</h3><p>${category.desc}</p></div></div>${consultation.length?`<h4 class="service-kind-title">Konsultasi, Bimbingan & Arahan</h4><div class="service-list">${cards(consultation)}</div>`:''}${work.length?`<h4 class="service-kind-title">Revisi & Pengerjaan</h4><div class="service-list">${cards(work)}</div>`:''}</article>`;
   }).join('');
   document.getElementById('serviceGroups').innerHTML=groups||'<div class="no-results">Layanan tidak ditemukan. Coba kata kunci lain.</div>';
   document.querySelectorAll('.category-tab').forEach(button=>button.classList.toggle('active',button.dataset.category===selected));
 }
-function renderPackages(){const q=document.getElementById('serviceSearch').value.trim().toLowerCase(),selected=document.getElementById('categoryFilter').value;const visible=packages.filter(p=>(selected==='all'||p.category===selected)&&(!q||`${p.name} ${p.desc.join(' ')} ${catById(p.category).name}`.toLowerCase().includes(q)));document.getElementById('packageGrid').innerHTML=visible.map(p=>`<article class="package-card"><span class="pack-mark">${p.icon}</span><h3>${p.name}</h3><ul>${p.desc.map(d=>`<li>${d}</li>`).join('')}</ul><div class="package-price"><small class="normal-price">${money(p.normalPrice)}</small><br>${money(p.price)} <small>/ paket hemat</small></div><button class="add-button" data-add="${p.id}">Tambah paket +</button></article>`).join('')}
+function renderPackages(){const q=document.getElementById('serviceSearch').value.trim().toLowerCase(),selected=document.getElementById('categoryFilter').value;const visible=packages.filter(p=>(selected==='all'||p.category===selected)&&(!q||`${p.name} ${p.desc.join(' ')} ${catById(p.category).name}`.toLowerCase().includes(q)));document.getElementById('packageGrid').innerHTML=visible.map(p=>`<article class="package-card"><span class="pack-mark">${p.icon}</span><h3>${p.name}</h3><ul>${p.desc.map(d=>`<li>${d}</li>`).join('')}</ul><div class="package-price">${p.quote?'Hubungi admin untuk penawaran':`<small class="normal-price">${money(p.normalPrice)}</small><br>${money(p.price)} <small>/ paket hemat</small>`}</div><button class="add-button" data-add="${p.id}">Tambah paket +</button></article>`).join('')}
 function showServiceDetail(id){const service=services.find(item=>item.id===id);if(!service)return;const category=catById(service.category);document.getElementById('serviceDetailContent').innerHTML=`<span class="category-symbol">${icon(category.icon)}</span><span class="eyebrow">${category.name}</span><h2>${service.name}</h2><p>${service.desc}</p><div class="detail-price">${service.starting?`<span>${service.starting}</span>`:''}<strong>${money(service.price)}</strong>${service.unit?`<span> / ${service.unit}</span>`:''}</div><p class="detail-help">${service.variable?`Paket ${service.variant} dihitung per slide. Atur jumlah slide melalui jumlah layanan di keranjang.`:service.starting?'Harga awal sebagai estimasi; nilai akhir mengikuti brief dan kebutuhan pekerjaan.':'Harga mengikuti satuan yang tertera. Atur jumlah unit melalui kontrol keranjang.'}</p><div class="detail-modal-actions"><button class="button button-outline" data-detail-close>Tutup</button><button class="button" data-add="${service.id}" data-close-detail>Tambah ke Keranjang +</button></div>`;document.getElementById('serviceDetailModal').classList.add('open');document.getElementById('serviceDetailModal').setAttribute('aria-hidden','false');document.getElementById('overlay').classList.add('open');document.body.classList.add('locked')}
 function renderFaq(){document.getElementById('faqList').innerHTML=faqData.map(([q,a],i)=>`<div class="faq-item"><button class="faq-question" aria-expanded="false" aria-controls="faq-${i}"><span>${q}</span><span>＋</span></button><div class="faq-answer" id="faq-${i}"><p>${a}</p></div></div>`).join('')}
 function renderTerms(){document.getElementById('termsGrid').innerHTML=customerTerms.map((term,i)=>`<p><b>${String(i+1).padStart(2,'0')}</b><span>${term}</span></p>`).join('');document.getElementById('extraFees').innerHTML=additionalFees.map(f=>`<p><b>${f.name}</b><span>${f.label}</span></p>`).join('')}
@@ -171,7 +187,7 @@ function submitCheckout(e){
   const selected=cart.filter(item=>item.selected!==false);
   if(!selected.length){toast('Pilih tugas yang ingin diproses terlebih dahulu');return}
   const adminGroups={};
-  selected.forEach(item=>{const service=product(item.id),number=whatsappByCategory[service.category];(adminGroups[number]??=[]).push({item,service,details:taskDetails(item.id)})});
+  selected.forEach(item=>{const service=product(item.id),number=service.whatsappNumber||whatsappByCategory[service.category];(adminGroups[number]??=[]).push({item,service,details:taskDetails(item.id)})});
   const groupNumbers=Object.keys(adminGroups).sort((a,b)=>admins.findIndex(admin=>admin.number===a)-admins.findIndex(admin=>admin.number===b));
   const codeSuffix=number=>adminByNumber[number].code;
   const orderLinks=groupNumbers.map(number=>{
