@@ -215,12 +215,12 @@ function showServiceDetail(id, trigger) {
 
 const legacyFields = {
   writing: [textField('documentType','Jenis dokumen'), textField('topic','Judul atau topik'), textField('guide','Pedoman atau template')],
-  thesis: [textField('program','Program studi'), textField('topic','Topik penelitian'), textField('guide','Pedoman kampus')],
+  thesis: [textField('program','Program studi'), textField('topic','Topik penelitian'), textField('supportType','Jenis pendampingan'), textField('guide','Pedoman kampus')],
   ppt: [textField('topic','Topik presentasi'), textField('material','Materi yang tersedia'), textField('designDirection','Konsep atau gaya desain')],
   design: [textField('designType','Kebutuhan desain'), textField('size','Ukuran atau format'), textField('designDirection','Tema, warna, atau referensi')],
   video: [textField('duration','Durasi video'), textField('editingType','Jenis editing'), textField('format','Format output'), textField('footageNote','Footage yang tersedia'), textField('reference','Referensi editing')],
   data: [textField('needType','Kebutuhan data'), textField('software','Software'), textField('dataNote','Materi yang tersedia')],
-  website: [textField('websiteType','Jenis website'), textField('purpose','Tujuan website'), textField('features','Fitur yang dibutuhkan'), textField('siteReference','Referensi desain'), textField('material','Materi yang tersedia')]
+  website: [textField('websiteType','Jenis website'), textField('pages','Jumlah halaman','number'), textField('purpose','Tujuan website'), textField('features','Fitur yang dibutuhkan'), textField('siteReference','Referensi desain'), textField('material','Materi yang tersedia')]
 };
 const thesisSupport = [
   options('level','Jenjang pendidikan',[['','Pilih jika relevan'],'S1','S2','S3']),
@@ -267,9 +267,11 @@ function calculate(service, details) {
   return {subtotal, express, total:subtotal + express};
 }
 
-function renderField(field, service) {
+const checkoutFieldName = (row,key) => row.key + ':' + key;
+
+function renderField(field, service, row) {
   const {key, label, type, choices, when, required} = field;
-  const attributes = `name="${key}" ${required ? 'required' : ''}`;
+  const attributes = `name="${escapeText(checkoutFieldName(row,key))}" ${required ? 'required' : ''}`;
   if (type === 'radio') {
     return `<fieldset class="full option-packages"><legend>${label}</legend><div>${choices.map((choice, index) => `<label><input type="radio" ${attributes} value="${choice[0]}" ${index === 0 ? 'checked' : ''}><strong>${choiceCaption(choice, service)}</strong></label>`).join('')}</div></fieldset>`;
   }
@@ -298,11 +300,8 @@ let cart = Array.isArray(savedRows) ? savedRows.filter(row => product(row?.id)).
   const service = product(row.id);
   if (!service.configured && !details.quantity) details.quantity = String(Math.max(1,Math.floor(Number(row.qty) || 1)));
 
-  return {key, id:row.id, details, done:Boolean(row.done && draft[key])};
+  return {key, id:row.id, details, selected:row.selected !== false};
 }) : [];
-let customer = {name:'',phone:''};
-let stage = 1;
-let activeRow = '';
 let orderCode = '';
 let toastTimer;
 let activePanel = '';
@@ -310,7 +309,7 @@ let panelTrigger;
 
 function persistCart() {
   sessionStorage.setItem(draftKey,JSON.stringify(Object.fromEntries(cart.map(row => [row.key,row.details]))));
-  localStorage.setItem(cartKey,JSON.stringify(cart.map(({key,id,done}) => ({key,id,done}))));
+  localStorage.setItem(cartKey,JSON.stringify(cart.map(({key,id,selected}) => ({key,id,selected}))));
 }
 function saveCart() {
   persistCart();
@@ -330,32 +329,55 @@ function toast(message) {
   toastTimer = setTimeout(() => notice.classList.remove('show'),2400);
 }
 
-function addToCart(id, separate = false) {
+
+function addToCart(id) {
   const service = product(id);
   if (!service) return;
-  if (!separate && cart.some(row => row.id === id)) {
-    toast('Layanan sudah ada di keranjang. Pilih Tambah pesanan terpisah untuk kebutuhan lain.');
+  if (cart.some(row => row.id === id)) {
+    toast('Layanan ini sudah ditambahkan ke keranjang.');
     return;
   }
   orderCode = '';
-  cart.push({key:newRowKey(),id,details:{},done:false});
+  cart.push({key:newRowKey(),id,details:{},selected:true});
   saveCart();
   toast(service.name + ' ditambahkan ke keranjang.');
 }
 
-function renderCart() {
-  document.querySelectorAll('.cart-badge').forEach(badge => badge.textContent = cart.length);
-  $('cartContent').innerHTML = cart.length ? cart.map(row => {
-    const service = product(row.id);
-    return `<article class="cart-item"><div class="cart-item-top"><small>${catById(service.category).short}</small><button type="button" class="remove-item" data-remove="${row.key}" aria-label="Hapus ${service.name}">Hapus</button></div>
-    <h3>${service.name}</h3><p class="market-price">${listPrice(service)}</p><p class="cart-status">${row.done ? 'Detail tersimpan' : 'Menunggu detail checkout'}</p>
-    <button type="button" class="detail-button" data-copy="${service.id}">Tambah pesanan terpisah</button></article>`;
-  }).join('') : '<div class="empty-cart"><h3>Keranjang masih kosong.</h3><p>Pilih layanan untuk memulai pesanan.</p></div>';
-  $('cartFoot').innerHTML = `
-    ${cart.length ? '<p class="selection-note">Estimasi harga akan dihitung setelah detail pemesanan dilengkapi.</p><button type="button" class="button" id="checkoutStart">Lanjutkan Checkout ↗</button>' : ''}
-    <a class="button button-outline" href="#services" data-continue-shopping>Lanjut Pilih Layanan</a>`;
+function selectedRows() {
+  return cart.filter(row => row.selected);
 }
 
+function updateCartSelection() {
+  const all = $('cartSelectAll');
+  if (!all) return;
+  const count = selectedRows().length;
+  all.checked = count === cart.length;
+  all.indeterminate = count > 0 && count < cart.length;
+  $('cartSelectionCount').textContent = count + ' layanan dipilih';
+  $('checkoutStart').textContent = 'Checkout (' + count + ')';
+  $('checkoutStart').disabled = count === 0;
+}
+
+function renderCart() {
+  document.querySelectorAll('.cart-badge').forEach(badge => badge.textContent = cart.length);
+  const items = cart.map(row => {
+    const service = product(row.id);
+    return `<article class="cart-item cart-choice">
+      <label class="cart-choice-label">
+        <input type="checkbox" data-select-row="${escapeText(row.key)}" ${row.selected ? 'checked' : ''}>
+        <span><small>${catById(service.category).short}</small><strong>${service.name}</strong><small class="market-price">${listPrice(service)}</small></span>
+      </label>
+      <button type="button" class="remove-item" data-remove="${escapeText(row.key)}" aria-label="Hapus ${service.name}">Hapus</button>
+    </article>`;
+  }).join('');
+  $('cartContent').innerHTML = items ? `
+    <div class="cart-selection"><label><input type="checkbox" id="cartSelectAll"> Pilih Semua</label><small id="cartSelectionCount" role="status"></small></div>
+    ${items}` : '<div class="empty-cart"><h3>Keranjang masih kosong.</h3><p>Pilih layanan untuk memulai pesanan.</p></div>';
+  $('cartFoot').innerHTML = `
+    ${items ? '<p class="selection-note">Estimasi harga akan dihitung setelah detail pemesanan dilengkapi.</p><button type="button" class="button" id="checkoutStart"></button>' : ''}
+    <a class="button button-outline" href="#services" data-continue-shopping>Lanjut Pilih Layanan</a>`;
+  updateCartSelection();
+}
 function showPanel(id, trigger) {
   if (!activePanel) panelTrigger = trigger || document.activeElement;
   if (activePanel) {
@@ -374,38 +396,47 @@ function showPanel(id, trigger) {
   else if (panelTrigger?.isConnected) panelTrigger.focus();
 }
 
-function setConditionalFields(form, fields) {
-  for (const field of fields.filter(field => field.when)) {
-    const control = form.elements.namedItem(field.key);
-    control.disabled = form.elements.namedItem(field.when[0]).value !== field.when[1];
-    control.parentElement.hidden = control.disabled;
-  }
-}
 
-function captureRow() {
-  const form = $('itemOrderForm');
-  const row = cart.find(item => item.key === activeRow);
-  if (!form || !row) return;
+const deliveryNotes = {
+  'Ambil langsung / COD sesuai kesepakatan':'Lokasi dan waktu pengambilan dikonfirmasi melalui WhatsApp.',
+  'Kurir atau pengiriman':'Biaya pengiriman dikonfirmasi secara terpisah.',
+  'Scan PDF':'Hasil tulisan tangan dipindai menjadi dokumen digital.'
+};
+
+function captureCheckoutItem(section, row) {
   const service = product(row.id);
   const fields = fieldsFor(service);
-  setConditionalFields(form, fields);
-  row.details = {...row.details,...Object.fromEntries(new FormData(form))};
-  row.done = form.checkValidity();
-  form.closest('.task-checkout').querySelector('[data-row-status]').textContent = row.done ? 'Sudah dilengkapi' : 'Belum dilengkapi';
-  const deliveryNotes = {
-    'Ambil langsung / COD sesuai kesepakatan':'Lokasi dan waktu pengambilan dikonfirmasi melalui WhatsApp.',
-    'Kurir atau pengiriman':'Biaya pengiriman dikonfirmasi secara terpisah.',
-    'Scan PDF':'Hasil tulisan tangan dipindai menjadi dokumen digital.'
-  };
-  const delivery = form.querySelector('[data-delivery-note]');
+  const form = $('checkoutForm');
+  for (const field of fields.filter(field => field.when)) {
+    const control = form.elements.namedItem(checkoutFieldName(row,field.key));
+    const parent = form.elements.namedItem(checkoutFieldName(row,field.when[0]));
+    control.disabled = parent.value !== field.when[1];
+    control.parentElement.hidden = control.disabled;
+  }
+  for (const {key} of fields) {
+    const control = form.elements.namedItem(checkoutFieldName(row,key));
+    if (!control.disabled) row.details[key] = control.value;
+  }
+  const delivery = section.querySelector('[data-delivery-note]');
   delivery.textContent = deliveryNotes[row.details.delivery] || '';
   delivery.hidden = !delivery.textContent;
-  const estimate = form.querySelector('[data-task-estimate]');
-  const invalidQuantity = [...form.querySelectorAll('input[type="number"]')].some(input => !input.validity.valid);
-  estimate.innerHTML = invalidQuantity ? 'Masukkan jumlah berupa bilangan bulat positif.' : priceBreakdown(service,row.details);
-  persistCart();
+  const estimate = section.querySelector('[data-task-estimate]');
+  const invalid = [...section.querySelectorAll('input[type="number"]')].some(input => !input.validity.valid);
+  section.dataset.invalidQuantity = String(invalid);
+  estimate.innerHTML = invalid ? 'Masukkan jumlah berupa bilangan bulat positif.' : priceBreakdown(service,row.details);
 }
 
+function refreshCheckout() {
+  const rows = selectedRows();
+  for (const section of $('checkoutItems').querySelectorAll('[data-task-id]')) {
+    const row = rows.find(row => row.key === section.dataset.taskId);
+    if (row) captureCheckoutItem(section,row);
+  }
+  $('checkoutGrandTotal').textContent = $('checkoutItems').querySelector('[data-invalid-quantity="true"]')
+    ? 'Periksa jumlah yang dimasukkan'
+    : totals(rows);
+  persistCart();
+}
 function priceBreakdown(service, details) {
   const {rate,subtotal,express,total} = calculate(service,details);
   if (total === null) return '<strong>' + quoteLabel + '</strong>';
@@ -414,67 +445,38 @@ function priceBreakdown(service, details) {
   return `${unit}Subtotal ${money(subtotal)}${rush}<br><strong>Estimasi Total Harga · ${money(total)}</strong>`;
 }
 
-function renderOrderForm(row, service) {
-  return `<form id="itemOrderForm" class="configured-order">
-    <div class="detail-fields">${fieldsFor(service).map(field => renderField(field,service)).join('')}</div>
-    <p data-delivery-note class="detail-help" hidden></p>
-    <p class="task-estimate" data-task-estimate role="status"></p>
-    ${service.note ? `<p class="detail-help">${service.note}</p>` : ''}
-    <button class="button" type="submit">Simpan detail</button>
-  </form>`;
-}
 
-function renderCheckout() {
-  $('checkoutStage').textContent = `Langkah ${stage} dari 3`;
-  $('checkoutTitle').textContent = stage === 1 ? 'Lengkapi detail pemesanan' : 'Tinjau pesanan Anda';
-  $('checkoutItems').innerHTML = stage === 1 ? cart.map((row,index) => {
-    const service = product(row.id);
-    const opened = row.key === activeRow;
-    return `<section class="task-checkout"><h3><button type="button" class="checkout-disclosure" data-task="${row.key}" aria-expanded="${opened}"><span>${index + 1}. ${service.name}</span><small data-row-status>${row.done ? 'Sudah dilengkapi' : 'Belum dilengkapi'}</small></button></h3>${opened ? renderOrderForm(row,service) : ''}</section>`;
-  }).join('') : reviewRows();
-  $('checkoutCustomer').hidden = stage !== 2;
-  $('checkoutActions').innerHTML = stage === 1
-    ? '<button type="button" class="button button-outline" data-return-cart>Kembali ke Keranjang</button><button type="button" class="button" data-review>Tinjau Estimasi</button>'
-    : '<button type="button" class="button button-outline" data-back-details>Kembali ke Detail</button><button type="submit" form="customerOrderForm" class="button">Lanjut ke WhatsApp ↗</button>';
-  if (stage !== 1) return;
-  const form = $('itemOrderForm');
-  if (!form) return;
-  const row = cart.find(item => item.key === activeRow);
-  for (const field of fieldsFor(product(row.id))) {
-    const control = form.elements.namedItem(field.key);
-    const fallback = field.required && field.type === 'number' ? '1' : undefined;
-    const stored = row.details[field.key] ?? fallback;
-    if (stored !== undefined) control.value = stored;
-  }
-  captureRow();
-}
-
-function openCheckout(key = '') {
-  if (!cart.length) return;
+function openCheckout() {
+  const rows = selectedRows();
+  if (!rows.length) return;
   document.querySelector('.toast').classList.remove('show');
-  stage = 1;
-  activeRow = key || cart.find(row => !row.done)?.key || cart[0].key;
-  renderCheckout();
-  if (activePanel !== 'checkoutModal') showPanel('checkoutModal');
-}
-
-function goToReview() {
-  captureRow();
-  const incomplete = cart.find(row => !row.done);
-  if (incomplete) {
-    if (activeRow !== incomplete.key) openCheckout(incomplete.key);
-    $('itemOrderForm').reportValidity();
-    return;
+  $('checkoutItems').innerHTML = rows.map(row => {
+    const service = product(row.id);
+    const fields = fieldsFor(service);
+    const quantities = fields.filter(field => field.key === 'pages' || field.key === 'quantity');
+    const details = fields.filter(field => !quantities.includes(field));
+    return `<section class="task-checkout configured-order" data-task-id="${escapeText(row.key)}">
+      <div class="task-checkout-heading"><span class="eyebrow">${catById(service.category).name}</span><h3>${service.name}</h3><p>${listPrice(service)}</p></div>
+      ${quantities.length ? `<div class="checkout-line detail-fields">${quantities.map(field => renderField(field,service,row)).join('')}</div>` : ''}
+      <div class="detail-fields">${details.map(field => renderField(field,service,row)).join('')}</div>
+      <p data-delivery-note class="detail-help" hidden></p>
+      <p class="task-estimate" data-task-estimate role="status"></p>
+      ${service.note ? `<p class="detail-help">${service.note}</p>` : ''}
+    </section>`;
+  }).join('') + `<div class="checkout-grand-total"><span>Estimasi Total Harga</span><strong id="checkoutGrandTotal" role="status"></strong><small>${transparency}</small></div>`;
+  const form = $('checkoutForm');
+  for (const row of rows) {
+    for (const field of fieldsFor(product(row.id))) {
+      const control = form.elements.namedItem(checkoutFieldName(row,field.key));
+      const stored = row.details[field.key] ?? (field.required && field.type === 'number' ? '1' : undefined);
+      if (stored !== undefined) control.value = stored;
+    }
   }
-  stage = 2;
-  renderCheckout();
-  const form = $('customerOrderForm');
-  form.elements.name.value = customer.name;
-  form.elements.phone.value = customer.phone;
-  $('checkoutTitle').focus();
+  refreshCheckout();
+  showPanel('checkoutModal');
+  form.elements.name.focus();
 }
-
-const escapeText = value => String(value).replace(/[&<>]/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[character]));
+const escapeText = value => String(value).replace(/[&<>"]/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[character]));
 
 function detailPairs(service, details) {
   return fieldsFor(service).filter(field => !field.when || details[field.when[0]] === field.when[1]).flatMap(field => {
@@ -494,14 +496,6 @@ function totals(rows) {
     (priced.length && pending ? ' · ' + pending + ' layanan menunggu penawaran admin' : '');
 }
 
-function reviewRows() {
-  return cart.map((row,index) => {
-    const service = product(row.id);
-    return `<section class="task-checkout"><h3>${index + 1}. ${service.name}</h3><dl class="configured-summary">${detailPairs(service,row.details).map(([label,value]) => `<div><dt>${label}</dt><dd>${escapeText(value)}</dd></div>`).join('')}</dl>
-    <p class="task-estimate">${priceBreakdown(service,row.details)}</p><button type="button" class="detail-button" data-edit-order="${row.key}">Edit Detail</button></section>`;
-  }).join('') + `<div class="checkout-grand-total"><span>Estimasi Total Harga</span><strong>${totals(cart)}</strong><small>${transparency}</small></div>`;
-}
-
 function makeOrderCode() {
   const now = new Date();
   const date = now.getFullYear() + String(now.getMonth()+1).padStart(2,'0') + String(now.getDate()).padStart(2,'0');
@@ -511,10 +505,10 @@ function makeOrderCode() {
   return 'CD-' + date + '-' + String(sequence).padStart(3,'0');
 }
 
-function showConfirmation() {
+function showConfirmation(rows,customer) {
   if (!orderCode) orderCode = makeOrderCode();
   const groups = new Map();
-  for (const row of cart) {
+  for (const row of rows) {
     const service = product(row.id);
     const number = service.whatsappNumber || whatsappByCategory[service.category];
     if (!groups.has(number)) groups.set(number,[]);
@@ -549,26 +543,31 @@ function init() {
   renderCart();
   $('serviceSearch').addEventListener('input', () => {browse.limit = 9; renderCatalog()});
   $('searchKind').addEventListener('change',event => {browse.filter = event.target.value; browse.limit = 9; renderCatalog()});
-  $('customerOrderForm').addEventListener('input',event => {
-    const {name,phone} = event.currentTarget.elements;
-    customer = {name:name.value,phone:phone.value};
+
+  $('cartContent').addEventListener('change',event => {
+    const input = event.target;
+    if (input.id === 'cartSelectAll') {
+      for (const row of cart) row.selected = input.checked;
+      $('cartContent').querySelectorAll('[data-select-row]').forEach(checkbox => checkbox.checked = input.checked);
+    } else {
+      const row = cart.find(row => row.key === input.dataset.selectRow);
+      if (!row) return;
+      row.selected = input.checked;
+    }
+    orderCode = '';
+    persistCart();
+    updateCartSelection();
   });
-  $('customerOrderForm').addEventListener('submit',event => {
+  $('checkoutItems').addEventListener('input',refreshCheckout);
+  $('checkoutForm').addEventListener('submit',event => {
     event.preventDefault();
-    if (stage !== 2) return;
+    const rows = selectedRows();
+    if (!rows.length) return;
     const {name,phone} = event.currentTarget.elements;
-    customer = {name:name.value.trim(),phone:phone.value.trim()};
+    const customer = {name:name.value.trim(),phone:phone.value.trim()};
     if (!customer.name) {name.focus(); toast('Masukkan nama Anda.'); return}
-    showConfirmation();
-  });
-  $('checkoutItems').addEventListener('input',captureRow);
-  $('checkoutItems').addEventListener('submit',event => {
-    event.preventDefault();
-    captureRow();
-    const next = cart.find(row => !row.done);
-    activeRow = next?.key || '';
-    renderCheckout();
-    (next ? $('itemOrderForm')?.querySelector('input, select') : document.querySelector('[data-review]'))?.focus();
+    refreshCheckout();
+    showConfirmation(rows,customer);
   });
   document.addEventListener('click',event => {
     const button = event.target.closest('button');
@@ -594,11 +593,6 @@ function init() {
       if ('closeDetail' in actions) showPanel('');
       return;
     }
-    if (actions.copy) {
-      addToCart(actions.copy,true);
-      $('cartContent').lastElementChild.querySelector('[data-remove]').focus();
-      return;
-    }
     if (actions.remove) {
       cart = cart.filter(row => row.key !== actions.remove);
       orderCode = '';
@@ -606,20 +600,15 @@ function init() {
       ($('cartContent').querySelector('[data-remove]') || $('cartDrawer').querySelector('.icon-close')).focus();
       return;
     }
-    if (actions.task || actions.editOrder || 'backDetails' in actions) {
-      const key = actions.task || actions.editOrder || activeRow;
-      if (actions.task && key === activeRow) {activeRow = ''; renderCheckout()}
-      else openCheckout(key);
-      [...$('checkoutItems').querySelectorAll('[data-task]')].find(control => control.dataset.task === key)?.focus();
-      return;
-    }
+
     if (actions.step) {
-      const pages = $('itemOrderForm').elements.pages;
+      const section = button.closest('[data-task-id]');
+      const row = selectedRows().find(row => row.key === section.dataset.taskId);
+      const pages = $('checkoutForm').elements.namedItem(checkoutFieldName(row,'pages'));
       pages.value = Math.max(1,Math.min(Number(pages.max),(Number(pages.value) || 1) + Number(actions.step)));
-      captureRow();
+      refreshCheckout();
       return;
     }
-    if ('review' in actions) {goToReview(); return}
     if ('returnCart' in actions) {renderCart(); showPanel('cartDrawer'); return}
     if (button?.id === 'checkoutStart') {openCheckout(); return}
     if (event.target.closest('.cart-trigger, .cart-open')) {showPanel('cartDrawer',button); return}
