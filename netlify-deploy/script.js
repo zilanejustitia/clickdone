@@ -200,7 +200,16 @@ function submitCheckout(e){
       const specifics=Object.entries(details).filter(([key,value])=>value&& !['deadline','brief','rushType'].includes(key)).map(([key,value])=>`${key}: ${value}`).join('; ')||'-';
       return `${index+1}. ${service.name}\nKategori: ${catById(service.category).name}\nJumlah: ${item.qty}${service.unit?` ${service.unit}`:''}\nHarga estimasi tugas: ${money(estimate)}${rush?` (${rush.label})`:''}\nDeadline tugas: ${details.deadline||'-'}\nBrief/instruksi: ${details.brief||'-'}\nDetail pekerjaan: ${specifics}`;
     }).join('\n\n');
-    const message=`Hallo Donchie! 👋\n\nSaya ingin mengirim pesanan ClickDone.\n\nNama pelanggan: ${activeOrder.customer.name}\nNomor WhatsApp pelanggan: ${activeOrder.customer.phone}\nKode pesanan utama: ${activeOrder.code}\nKode kelompok admin: ${adminCode}\n\nRincian pekerjaan:\n${workDetails}\n\nSubtotal estimasi: ${money(subtotal)}\nTotal estimasi termasuk permintaan ekspres: ${money(totalEstimate)}\nHarga akhir akan dikonfirmasi admin setelah brief ditinjau.\n\nSetelah chat terbuka, saya akan melampirkan sendiri foto tugas, dokumen, materi, atau referensi dan menekan tombol Kirim.`;
+    const message = [
+      'Hello Donchie! 👋',
+      'Saya ingin mengonfirmasi pesanan di ClickDone.',
+      `*Informasi Pelanggan*\nNama pelanggan: ${activeOrder.customer.name}\nNomor WhatsApp pelanggan: ${activeOrder.customer.phone}`,
+      `*Detail Pesanan*\nKode pesanan utama: ${activeOrder.code}\nKode kelompok admin: ${adminCode}\n\n${workDetails}`,
+      `*Estimasi Harga*\nSubtotal estimasi: ${money(subtotal)}\nTotal estimasi termasuk permintaan ekspres: ${money(totalEstimate)}\nHarga akhir akan dikonfirmasi admin setelah brief ditinjau.`,
+      'Setelah chat terbuka, saya akan melampirkan sendiri foto tugas, dokumen, materi, atau referensi dan menekan tombol Kirim.',
+      'Mohon konfirmasi ketersediaan dan detail pengerjaannya ya, Donchie. Terima kasih! 💙',
+      '*Click it. Done it.*'
+    ].join('\n\n');
     return {number,admin:adminByNumber[number].name,code:adminCode,url:`https://wa.me/${number}?text=${encodeURIComponent(message)}`};
   });
   activeOrder.adminCodes=Object.fromEntries(orderLinks.map(link=>[link.number,link.code]));

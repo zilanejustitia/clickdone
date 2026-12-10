@@ -527,7 +527,15 @@ function showConfirmation(rows,customer) {
       const costs = total === null ? [quoteLabel] : ['Subtotal: ' + money(subtotal), ...(express ? ['Biaya ekspres: ' + money(express)] : []), 'Estimasi total: ' + money(total)];
       return [`${index + 1}. ${service.name}`, ...detailPairs(service,row.details).map(([label,value]) => label + ': ' + value), ...costs].join('\n');
     }).join('\n\n');
-    const message = `Halo Admin ClickDone! Saya ingin mengonfirmasi pesanan.\n\nNama: ${customer.name}\nWhatsApp: ${customer.phone}\nKode: ${code}\n\n${work}\n\nEstimasi kelompok: ${summary}\n\nMohon konfirmasi ketersediaan dan detail pengerjaannya. Terima kasih!`;
+    const message = [
+      'Hello Donchie! 👋',
+      'Saya ingin mengonfirmasi pesanan di ClickDone.',
+      `*Informasi Pelanggan*\nNama: ${customer.name}\nWhatsApp: ${customer.phone}`,
+      `*Detail Pesanan*\nKode: ${code}\n\n${work}`,
+      `*Estimasi Harga*\nEstimasi kelompok: ${summary}`,
+      'Mohon konfirmasi ketersediaan dan detail pengerjaannya ya, Donchie. Terima kasih! 💙',
+      '*Click it. Done it.*'
+    ].join('\n\n');
     return `<article class="wa-order"><p><b>${name}</b><span>${code}</span></p><ul>${rows.map(row => `<li>${product(row.id).name}</li>`).join('')}</ul><strong>${summary}</strong><a class="wa-link" href="https://wa.me/${number}?text=${encodeURIComponent(message)}" target="_blank" rel="noopener noreferrer">Buka WhatsApp ↗</a></article>`;
   }).join('');
   showPanel('successView');
