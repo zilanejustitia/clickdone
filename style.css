@@ -67,6 +67,8 @@ html,body{max-width:100%}
 [hidden] { display: none !important; }
 .catalog-tools { align-items: stretch; }
 .catalog-tools .searchbox { flex: 1 1 auto; min-width: 0; }
+.catalog-tools #catalogReset { flex: 0 0 auto; width: auto; padding-inline: 1rem; }
+.catalog-tools .searchbox input { min-width: 0; }
 .category-tabs.market-categories { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(9rem, 100%),1fr)); gap: .6rem; margin-block: 1rem; }
 .category-choice, .help-choice {
   border: 1px solid var(--line); border-radius: 14px; padding: .75rem; background: white;
