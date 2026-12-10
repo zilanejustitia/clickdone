@@ -16,9 +16,9 @@ Di Cloudflare Dashboard, buka Workers & Pages, pilih Worker **clickdone**, lalu 
 | --- | --- |
 | Production branch | master |
 | Root directory | / |
-| Build command | node build.mjs |
+| Build command | Kosong |
 | Deploy command | npx wrangler deploy |
 | Preview builds | Nonaktif |
 | Production URL | https://clickdone.clickdone-in.workers.dev |
 
-wrangler.jsonc menunjuk dist sebagai direktori Workers Static Assets. Setelah push, periksa build dan deployment pada Worker existing, lalu buka beranda dan harga.html untuk verifikasi.
+Saat deploy, perintah build di wrangler.jsonc menjalankan node build.mjs sebelum Wrangler memvalidasi dan mengunggah aset dari dist. Biarkan Build command di dashboard kosong agar build dijalankan sekali. Setelah push, periksa build dan deployment pada Worker existing, lalu buka beranda dan harga.html untuk verifikasi.

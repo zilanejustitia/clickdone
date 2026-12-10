@@ -1,6 +1,9 @@
 {
   "name": "clickdone",
   "compatibility_date": "2025-10-01",
+  "build": {
+    "command": "node build.mjs"
+  },
   "assets": {
     "directory": "./dist",
     "html_handling": "auto-trailing-slash"
