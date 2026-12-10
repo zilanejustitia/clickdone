@@ -62,3 +62,64 @@ html,body{max-width:100%}
 .wa-order ul { margin: .4rem 0; padding-left: 1.25rem; }
 @media (max-width: 620px) { .option-packages > div { grid-template-columns: 1fr; } }
 @media (min-width: 851px) and (max-width: 1120px) { .nav-links { gap: .55rem; } .nav-links a { font-size: .78rem; } .nav-actions > .button { display: none; } }
+
+/* Catalog navigation and checkout */
+[hidden] { display: none !important; }
+.catalog-tools { align-items: stretch; }
+.catalog-tools .searchbox { flex: 1 1 auto; min-width: 0; }
+.category-tabs.market-categories { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(9rem, 100%),1fr)); gap: .6rem; margin-block: 1rem; }
+.category-choice, .help-choice {
+  border: 1px solid var(--line); border-radius: 14px; padding: .75rem; background: white;
+  color: var(--navy); text-align: left; cursor: pointer; font: inherit;
+}
+.category-choice { display: flex; align-items: center; gap: .45rem; font-weight: 700; font-size: .86rem; min-height: 54px; }
+.category-choice svg { flex: 0 0 20px; width: 20px; }
+.category-choice[aria-pressed="true"], .help-choice[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--navy); }
+.category-choice:hover, .help-choice:hover { border-color: var(--navy); }
+.help-choices, .market-grid { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fit,minmax(min(16rem,100%),1fr)); }
+.help-choice { display: flex; flex-direction: column; gap: .3rem; }
+.help-choice small, .market-context, .cart-status { color: var(--muted); }
+.help-types h3 { margin-bottom: .6rem; }
+.catalog-result { margin-block: 1rem .65rem; color: var(--muted); }
+.market-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.market-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; min-width: 0;
+  background: white; border: 1px solid var(--line); border-radius: 16px; padding: 1rem;
+}
+.market-card h4 { margin: 0; font-size: 1rem; line-height: 1.3; }
+.market-card .service-actions { margin-top: auto; padding-top: .35rem; flex-wrap: wrap; }
+.market-price { color: var(--navy); font-size: .88rem; font-weight: 800; }
+#catalogMore { margin-top: .8rem; }
+.market-grid > .no-results { grid-column: 1/-1; }
+.market-bundles summary { cursor: pointer; color: var(--navy); font-size: 1.15rem; font-weight: 800; }
+.market-bundles .market-grid { margin-top: .8rem; }
+.service-detail-modal { max-height: 90dvh; overflow: auto; }
+.service-detail-modal .eyebrow { margin-right: 2rem; }
+.detail-list { padding-left: 1.1rem; line-height: 1.55; }
+.detail-list li + li { margin-top: .45rem; }
+.detail-list p { margin: .15rem 0 0; }
+.checkout-modal .checkout-scroll { flex: 1 1 auto; }
+.checkout-modal #checkoutTitle { outline-offset: .25rem; }
+.checkout-disclosure {
+  display: flex; justify-content: space-between; align-items: baseline; gap: .45rem;
+  width: 100%; padding: .35rem 0; color: var(--navy); text-align: left; border: 0; background: transparent;
+  font: inherit; cursor: pointer;
+}
+.checkout-disclosure small { flex: 0 0 auto; font-size: .72rem; color: var(--muted); }
+.checkout-disclosure small::after { content: ' +'; }
+.checkout-disclosure[aria-expanded="true"] small::after { content: ' −'; }
+#checkoutCustomer { margin-top: 1rem; }
+#checkoutCustomer h3 { margin-bottom: .55rem; }
+.cart-status { font-size: .78rem; margin-block: .35rem; }
+.market-card :focus-visible, .category-choice:focus-visible, .help-choice:focus-visible, .checkout-disclosure:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+@media (max-width: 850px) { .market-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 560px) {
+  .market-grid { grid-template-columns: 1fr; }
+  .category-tabs.market-categories { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .checkout-disclosure { flex-wrap: wrap; }
+}
+.nav-links .mobile-order { display: none; }
+#checkoutCustomer .form-grid { display: grid; }
+@media (max-width: 850px) {
+  .nav-links .mobile-order { display: block; color: var(--navy); font-weight: 800; }
+}

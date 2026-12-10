@@ -112,7 +112,7 @@ const customerTerms = [
   'Pengerjaan ekspres hanya diterima jika kapasitas tim memungkinkan. Biaya tambahan dihitung dari harga dasar/penawaran yang disepakati.'
 ];
 const faqData = [
-  ['Bagaimana cara memesan?','Pilih layanan, lengkapi detail pemesanan, dan periksa estimasi harga. Untuk layanan yang memakai formulir checkout, lengkapi detail setelah menambahkannya ke keranjang. Periksa ringkasannya dan buka tautan WhatsApp untuk admin yang menangani layanan tersebut. Tekan tombol Kirim di WhatsApp agar pesan diterima. Admin akan mengonfirmasi brief, penawaran harga, dan langkah berikutnya.'],
+  ['Bagaimana cara memesan?','Pilih kategori dan layanan, lalu masukkan layanan ke keranjang. Lengkapi detail saat checkout dan tinjau estimasi. Periksa ringkasannya dan buka tautan WhatsApp untuk admin yang menangani layanan tersebut. Tekan tombol Kirim di WhatsApp agar pesan diterima. Admin akan mengonfirmasi brief, penawaran harga, dan langkah berikutnya.'],
   ['Apakah harga sudah final?','Harga yang tertera adalah estimasi. Admin meninjau brief dan mengonfirmasi cakupan serta penawaran. Penyesuaian biaya memerlukan persetujuan Anda. Harga paket hemat mengikuti harga bundle yang tertera.'],
   ['Apakah bisa meminta deadline tertentu?','Sampaikan tenggat saat checkout. Deadline mulai dihitung setelah seluruh bahan dan informasi diterima. Pengerjaan ekspres 24 jam dikenakan tambahan 30%, sedangkan kurang dari 12 jam dikenakan 50%; keduanya hanya diterima jika kapasitas tim memungkinkan.'],
   ['Bagaimana sistem pembayaran?','DP 50% dibayarkan setelah penawaran harga disetujui. Pelunasan dilakukan sebelum file final tanpa watermark diserahkan.'],
@@ -124,247 +124,540 @@ services.unshift(...newServices);
 const rupiah = new Intl.NumberFormat('id-ID', {style:'currency', currency:'IDR', maximumFractionDigits:0});
 const money = n => rupiah.format(n).replace(/\s/g,'');
 const quoteLabel = 'Menunggu penawaran admin';
-const estimateLabel = amount => amount === null ? quoteLabel : money(amount);
-
-function configuredFields(service) {
-  return [...(service.pricing ? [service.pricing] : []), ...service.fields];
-}
-
-function configuredPrice(service, details) {
-  const rate = service.fixed ?? (service.pricing.choices.find(([name]) => name === details[service.pricing.key]) ?? service.pricing.choices[0])[1];
-  if (rate === null) return {rate, subtotal: null, express: 0, total: null};
-  const count = Number(details.pages);
-  const validPages = Number.isSafeInteger(count) && count > 0 ? count : 1;
-  const subtotal = rate * (service.minimum ? Math.max(service.minimum, validPages) : 1);
-  const feeIndex = ['Ekspres 24 jam', 'Ekspres kurang dari 12 jam'].indexOf(details.speed);
-  const express = service.id === 'handwriting-work' ? Math.round(subtotal * (additionalFees[feeIndex]?.rate ?? 0)) : 0;
-  return {rate, subtotal, express, total: subtotal + express};
-}
-
-function configuredDetails(service, details) {
-  return configuredFields(service).filter(field => (!field.when || details[field.when[0]] === field.when[1]) && details[field.key]?.trim())
-    .map(field => [field.label, details[field.key].trim().replace(field.type === 'datetime-local' ? 'T' : /$^/, ' ')]);
-}
-
-function showConfiguredForm(container, service, item) {
-  container.innerHTML = `<span class="eyebrow">${catById(service.category).name}</span><h2>${service.name}</h2><p>${service.desc}</p>
-    <form id="configuredOrder" class="configured-order">
-      <div class="detail-fields">${configuredFields(service).map(field => {
-        const {key, label, type, choices, when, required} = field;
-        const caption = ([name, rate]) => rate === undefined ? name : name + ' · ' + (rate === null ? 'Harga Sesuai Brief' : money(rate) + (service.minimum ? ' / halaman' : ''));
-        if (type === 'radio') return `<fieldset class="full option-packages"><legend>${label}</legend><div>${choices.map((choice, index) => `<label><input type="radio" name="${key}" value="${choice[0]}" ${index === 0 ? 'checked' : ''}><strong>${caption(choice)}</strong><small>${choice[2]}</small></label>`).join('')}</div></fieldset>`;
-        const attributes = `name="${key}" ${required ? 'required' : ''}`;
-        let control = `<input type="${type}" ${attributes}>`;
-        if (type === 'select') control = `<select ${attributes}>${choices.map(choice => `<option value="${choice[0]}">${caption(choice)}${key === 'speed' && choice[0] !== 'Reguler' ? ' (' + additionalFees[choice[0] === 'Ekspres 24 jam' ? 0 : 1].label + ')' : ''}</option>`).join('')}</select>`;
-        if (type === 'textarea') control = `<textarea ${attributes} rows="3"></textarea>`;
-        if (type === 'number') {
-          control = `<input type="number" min="1" max="999999" step="1" inputmode="numeric" ${attributes} ${required ? 'value="1"' : ''}>`;
-          if (service.minimum) return `<div><label>${label}${control}</label><div class="qty-control page-stepper"><button type="button" data-step="-1" aria-label="Kurangi jumlah halaman">−</button><button type="button" data-step="1" aria-label="Tambah jumlah halaman">+</button></div></div>`;
-        }
-        return `<label class="${type === 'textarea' ? 'full' : ''}" ${when ? 'data-conditional="' + key + '"' : ''}>${label}${control}</label>`;
-      }).join('')}</div>
-      <p class="detail-help" data-delivery-note hidden></p>
-      <div class="task-estimate" data-new-estimate role="status"></div>
-      <p class="detail-help">${service.note || ''} ${integrity}</p><p class="detail-help">${transparency}</p>
-      <div class="detail-modal-actions"><button type="button" class="button button-outline" data-detail-close>Tutup</button><button class="button" type="submit">${item ? 'Simpan perubahan' : 'Tambah ke Keranjang +'}</button></div>
-    </form>`;
-  const form = container.querySelector('form');
-  for (const [key, value] of Object.entries(item?.details ?? {})) {
-    if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
-  }
-  function refresh() {
-    for (const field of configuredFields(service).filter(field => field.when)) {
-      const input = form.elements.namedItem(field.key);
-      input.disabled = form.elements.namedItem(field.when[0]).value !== field.when[1];
-      input.parentElement.hidden = input.disabled;
-    }
-    const details = Object.fromEntries(new FormData(form));
-    const note = form.querySelector('[data-delivery-note]');
-    note.textContent = ({
-      'Ambil langsung / COD sesuai kesepakatan': 'Lokasi dan waktu pengambilan akan dikonfirmasi melalui WhatsApp.',
-      'Kurir atau pengiriman': 'Biaya pengiriman dikonfirmasi secara terpisah.',
-      'Scan PDF': 'Hasil tulisan tangan akan dipindai menjadi dokumen digital.'
-    })[details.delivery] || '';
-    note.hidden = !note.textContent;
-    const {rate, subtotal, express, total} = configuredPrice(service, details);
-    const estimate = form.querySelector('[data-new-estimate]');
-    if (form.elements.pages && !form.elements.pages.validity.valid) {
-      estimate.textContent = 'Masukkan jumlah halaman berupa bilangan bulat positif.';
-      return;
-    }
-    const breakdown = service.minimum ? `Tarif ${money(rate)} / halaman · ${details.pages} halaman (minimum biaya ${service.minimum} halaman)<br>Subtotal ${money(subtotal)}${service.id === 'handwriting-work' ? ' · Biaya ekspres ' + money(express) : ''}<br>` : '';
-    estimate.innerHTML = breakdown + `<strong>Estimasi Total Harga · ${total === null ? 'Harga Sesuai Brief' : money(total)}</strong>` +
-      (total === null ? '<br>' + quoteLabel : service.minimum ? '' : '<br>Estimasi awal per proyek.');
-  }
-  form.addEventListener('input', refresh);
-  form.addEventListener('click', event => {
-    const button = event.target.closest('[data-step]');
-    if (!button) return;
-    const input = form.elements.pages;
-    const current = input.validity.valid ? Number(input.value) : 1;
-    input.value = Math.max(1, Math.min(Number(input.max), current + Number(button.dataset.step)));
-    refresh();
-  });
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    const details = Object.fromEntries(new FormData(form));
-    const row = {id: service.id, qty: 1, selected: item?.selected ?? true, details};
-    if (item) Object.assign(item, row);
-    else cart.push(row);
-    saveCart();
-    closeServiceDetail();
-
-    toast(item ? 'Detail pesanan diperbarui' : service.name + ' ditambahkan ke keranjang');
-  });
-  refresh();
-}
-
-const catById = id => categories.find(c=>c.id===id);
-let cart = loadCart();
-let activeOrder = loadOrder();
-let toastTimer;
-function loadCart(){try{const x=JSON.parse(localStorage.getItem('clickdone-cart')||'[]');return Array.isArray(x)?x.filter(i=>(services.some(s=>s.id===i.id)||packages.some(p=>p.id===i.id))&&Number(i.qty)>0).map(i=>({...i,selected:i.selected!==false})):[]}catch{return []}}
-function loadOrder(){try{const order=JSON.parse(localStorage.getItem('clickdone-active-order')||'null');return order&&typeof order.code==='string'?order:null}catch{return null}}
-function saveActiveOrder(){if(activeOrder)localStorage.setItem('clickdone-active-order',JSON.stringify(activeOrder));else localStorage.removeItem('clickdone-active-order')}
-function makeOrderCode(){const now=new Date(),date=`${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`,key=`clickdone-order-sequence-${date}`,sequence=(Number(localStorage.getItem(key))||0)+1;localStorage.setItem(key,String(sequence));return `CD-${date}-${String(sequence).padStart(3,'0')}`}
-function createActiveOrder(){activeOrder={code:makeOrderCode(),customer:{name:'',phone:''},tasks:{}};saveActiveOrder();renderCart();return activeOrder}
-function saveCart(){localStorage.setItem('clickdone-cart',JSON.stringify(cart));renderCart()}
-function product(id){return services.find(s=>s.id===id)||packages.find(p=>p.id===id)}
-function lineTotal(item){const p=product(item.id);return p?.configured ? configuredPrice(p,item.details || {}).total : p ? p.price*(item.qty||1) : 0}
-function quantityLabel(service){if(service.unit==='halaman')return 'Jumlah halaman';if(service.unit==='slide')return 'Jumlah slide';if(service.unit==='desain')return 'Jumlah desain';if(service.unit==='file')return 'Jumlah file';if(service.unit==='sesi')return 'Jumlah sesi';if(service.unit==='grafik')return 'Jumlah grafik';if(service.unit==='5 slide')return 'Jumlah paket 5 slide';if(service.unit==='2 halaman')return 'Jumlah spread';if(service.unit==='paket')return 'Jumlah paket';if(service.category==='video')return 'Jumlah video';return 'Jumlah pekerjaan'}
-function total(){return cart.reduce((sum,i)=>sum+(lineTotal(i)??0),0)}
-function toast(msg){const el=document.querySelector('.toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2400)}
-function addToCart(id){const p=product(id);if(!p)return;if(p.configured){showServiceDetail(id);return}const found=cart.find(i=>i.id===id);if(found){found.qty++;found.selected=true}else cart.push({id,qty:1,selected:true});saveCart();toast(`${p.name} ditambahkan ke keranjang`)}
 function icon(name){const paths={file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/>',cap:'<path d="m2 10 10-5 10 5-10 5-10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5M22 10v6"/>',slides:'<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5M8 21h8M7 8h10M7 11h6"/>',palette:'<path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.3c-.6-.7-.1-1.7.8-1.7H17a4 4 0 0 0 4-4c0-5-4-9-9-9Z"/><path d="M7.5 10h.01M10 7.5h.01M14 7.5h.01M16.5 10h.01"/>',video:'<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',chart:'<path d="M3 3v18h18M8 15l4-4 3 3 6-7"/>',monitor:'<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'};return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.file}</svg>`}
-function renderCatalog(){
-  const tabs=document.getElementById('categoryTabs');
-  const filter=document.getElementById('categoryFilter');
-  const selected=filter.value||'all';
-  const query=document.getElementById('serviceSearch').value.trim().toLowerCase();
-  tabs.innerHTML=`<button class="category-tab" data-category="all">Semua kategori</button>`+categories.map(category=>`<button class="category-tab" data-category="${category.id}">${category.short}</button>`).join('');
-  filter.innerHTML='<option value="all">Semua kategori</option>'+categories.map(category=>`<option value="${category.id}">${category.short}</option>`).join('');
-  filter.value=selected;
-  const groups=categories.map(category=>{
-    const matches=services.filter(service=>service.category===category.id&&(!query||`${service.name} ${service.desc} ${category.name}`.toLowerCase().includes(query)));
-    if((selected!=='all'&&selected!==category.id)||!matches.length)return '';
-    const consultation=matches.filter(service=>service.kind==='consultation'),work=matches.filter(service=>service.kind!=='consultation');
-    const cards=list=>list.map(service=>`<article class="service-card"><h4>${service.name}</h4><p class="service-desc">${service.desc}</p><p class="scope-note"><b>Cakupan:</b> ${service.scope||service.desc}</p><div class="service-bottom"><span class="price">${service.quote?'Hubungi admin untuk penawaran':`${service.estimate?'Estimasi, bukan harga final · ':''}${service.starting?`${service.starting} `:''}${money(service.price)}${service.unit?` / ${service.unit}`:''}`}</span><div class="service-actions"><button class="detail-button" data-detail="${service.id}">Lihat Detail</button><button class="add-button" data-add="${service.id}">Pilih layanan +</button></div></div></article>`).join('');
-    return `<article class="service-category" id="group-${category.id}"><div class="category-head"><span class="category-symbol">${icon(category.icon)}</span><div><h3>${category.name}</h3><p>${category.desc}</p></div></div>${consultation.length?`<h4 class="service-kind-title">Konsultasi, Bimbingan & Arahan</h4><div class="service-list">${cards(consultation)}</div>`:''}${work.length?`<h4 class="service-kind-title">Revisi & Pengerjaan</h4><div class="service-list">${cards(work)}</div>`:''}</article>`;
-  }).join('');
-  document.getElementById('serviceGroups').innerHTML=groups||'<div class="no-results">Layanan tidak ditemukan. Coba kata kunci lain.</div>';
-  document.querySelectorAll('.category-tab').forEach(button=>button.classList.toggle('active',button.dataset.category===selected));
-}
-function renderPackages(){const q=document.getElementById('serviceSearch').value.trim().toLowerCase(),selected=document.getElementById('categoryFilter').value;const visible=packages.filter(p=>(selected==='all'||p.category===selected)&&(!q||`${p.name} ${p.desc.join(' ')} ${catById(p.category).name}`.toLowerCase().includes(q)));document.getElementById('packageGrid').innerHTML=visible.map(p=>`<article class="package-card"><span class="pack-mark">${p.icon}</span><h3>${p.name}</h3><ul>${p.desc.map(d=>`<li>${d}</li>`).join('')}</ul><div class="package-price">${p.quote?'Hubungi admin untuk penawaran':`<small class="normal-price">${money(p.normalPrice)}</small><br>${money(p.price)} <small>/ paket hemat</small>`}</div><button class="add-button" data-add="${p.id}">Tambah paket +</button></article>`).join('')}
-function showServiceDetail(id, fromCart = false){const service=services.find(item=>item.id===id);if(!service)return;const category=catById(service.category);const container=document.getElementById('serviceDetailContent');container.dataset.fromCart=String(fromCart);if(service.configured)showConfiguredForm(container,service,cart.find(item=>item.id===id));else container.innerHTML=`<span class="category-symbol">${icon(category.icon)}</span><span class="eyebrow">${category.name}</span><h2>${service.name}</h2><p>${service.desc}</p><div class="detail-price">${service.starting?`<span>${service.starting}</span>`:''}<strong>${money(service.price)}</strong>${service.unit?`<span> / ${service.unit}</span>`:''}</div><p class="detail-help">${service.variable?`Paket ${service.variant} dihitung per slide. Atur jumlah slide melalui jumlah layanan di keranjang.`:service.starting?'Harga awal sebagai estimasi; nilai akhir mengikuti brief dan kebutuhan pekerjaan.':'Harga mengikuti satuan yang tertera. Atur jumlah unit melalui kontrol keranjang.'}</p><div class="detail-modal-actions"><button class="button button-outline" data-detail-close>Tutup</button><button class="button" data-add="${service.id}" data-close-detail>Tambah ke Keranjang +</button></div>`;document.getElementById('serviceDetailModal').classList.add('open');document.getElementById('serviceDetailModal').setAttribute('aria-hidden','false');document.getElementById('overlay').classList.add('open');document.body.classList.add('locked');document.getElementById('serviceDetailModal').querySelector('button')?.focus()}
 function renderFaq(){document.getElementById('faqList').innerHTML=faqData.map(([q,a],i)=>`<div class="faq-item"><button class="faq-question" aria-expanded="false" aria-controls="faq-${i}"><span>${q}</span><span>＋</span></button><div class="faq-answer" id="faq-${i}"><p>${a}</p></div></div>`).join('')}
 function renderTerms(){document.getElementById('termsGrid').innerHTML=customerTerms.map((term,i)=>`<p><b>${String(i+1).padStart(2,'0')}</b><span>${term}</span></p>`).join('');document.getElementById('extraFees').innerHTML=additionalFees.map(f=>`<p><b>${f.name}</b><span>${f.label}</span></p>`).join('')}
-function renderCart(){
-  document.querySelectorAll('.cart-badge').forEach(badge=>badge.textContent=cart.reduce((sum,item)=>sum+item.qty,0));
-  const content=document.getElementById('cartContent'),foot=document.getElementById('cartFoot');
-  if(!cart.length){content.innerHTML='<div class="empty-cart"><div class="empty-icon">▢</div><h3>Keranjang masih kosong.</h3><p>Pilih layanan yang Anda butuhkan untuk mulai menyusun pesanan.</p><a class="button button-small" href="#services">Jelajahi Layanan ↗</a></div>';foot.innerHTML='';return}
-  const selectedUnits=cart.filter(item=>item.selected!==false).reduce((sum,item)=>sum+item.qty,0);
-  content.innerHTML=cart.map(item=>{const service=product(item.id),category=catById(service.category);if(service.configured)return `<div class="cart-item"><div class="cart-item-top"><label class="task-pick"><input type="checkbox" data-select-task="${item.id}" ${item.selected!==false?'checked':''}> Diproses sekarang</label><button class="remove-item" data-remove="${item.id}">Hapus</button></div><h3>${service.name}</h3><div class="cart-item-bottom"><button class="detail-button" data-edit="${item.id}">Ubah detail</button><span class="cart-item-price">${estimateLabel(lineTotal(item))}</span></div></div>`;return `<div class="cart-item"><div class="cart-item-top"><label class="task-pick"><input type="checkbox" data-select-task="${item.id}" ${item.selected!==false?'checked':''}><span>Diproses sekarang</span></label><button class="remove-item" data-remove="${item.id}">Hapus</button></div><div class="cart-item-title"><h3>${service.name}</h3><small>${category.short} · ${money(service.price)}${service.unit?` / ${service.unit}`:''}</small></div><div class="cart-item-bottom"><div class="qty-control"><button aria-label="Kurangi ${service.name}" data-qty="-1" data-id="${service.id}">−</button><b>${item.qty}</b><button aria-label="Tambah ${service.name}" data-qty="1" data-id="${service.id}">+</button></div><span class="cart-item-price">${money(lineTotal(item))}</span></div></div>`}).join('');
-  foot.innerHTML=`<div class="subtotal-row"><span>Subtotal layanan berharga</span><span>${cart.some(i=>lineTotal(i)!==null)?money(total()):quoteLabel}</span></div><p class="selection-note">${selectedUnits} unit dipilih untuk checkout. Pilihan lainnya tetap di keranjang.</p>${cart.some(i=>lineTotal(i)===null)?`<p class="selection-note">Sebagian layanan ${quoteLabel.toLowerCase()}.</p>`:''}<p class="cart-rush-note">Biaya ekspres dihitung per tugas jika diminta dan tersedia.</p><button class="button" id="checkoutStart" ${selectedUnits?'':'disabled'}>${activeOrder?'Lanjutkan checkout '+activeOrder.code:'Lanjut ke pemesanan'} <span>↗</span></button>${activeOrder?'<button class="new-checkout" id="newCheckout">Mulai checkout baru</button>':''}<button class="clear-cart" id="clearCart">Kosongkan keranjang</button>`
+
+const catById = id => categories.find(category => category.id === id);
+const $ = id => document.getElementById(id);
+const product = id => services.find(service => service.id === id) || packages.find(service => service.id === id);
+const kindOf = service => service.kind || 'work';
+const helpKinds = {
+  consultation: ['Konsultasi, Bimbingan & Arahan', 'Diskusi, arahan, dan pendampingan sesuai kebutuhan.'],
+  work: ['Revisi & Pengerjaan', 'Bantuan teknis, penyuntingan, pengembangan, dan pengerjaan sesuai cakupan layanan.']
+};
+const catalogItems = [...services, ...packages];
+const initialCategory = new URLSearchParams(location.search).get('category');
+const browse = {category: catById(initialCategory)?.id || '', kind: '', filter: '', limit: 9};
+const searchTerms = {
+  writing: 'writing dokumen naskah makalah laporan jurnal artikel akademik',
+  thesis: 'skripsi riset tesis disertasi penelitian',
+  ppt: 'ppt powerpoint presentasi slide presentation',
+  design: 'canva grafis desain design',
+  video: 'editing video capcut',
+  data: 'data spreadsheet excel',
+  website: 'website situs web landing page'
+};
+
+function listPrice(service) {
+  const price = money(service.price) + (service.unit ? ' / ' + service.unit : '');
+  return (service.starting ? service.starting + ' ' : service.estimate ? 'Mulai dari ' : '') + price;
 }
-function openCart(){document.getElementById('overlay').classList.add('open');document.getElementById('cartDrawer').classList.add('open');document.getElementById('cartDrawer').setAttribute('aria-hidden','false');document.body.classList.add('locked')}
-function closeCart(){document.getElementById('overlay').classList.remove('open');document.getElementById('cartDrawer').classList.remove('open');document.getElementById('cartDrawer').setAttribute('aria-hidden','true');document.body.classList.remove('locked')}
-function detailFields(service){const category=service.category;const fields={writing:`<label class="full">Jenis dokumen<input name="documentType" placeholder="Contoh: proposal, laporan"></label>`,thesis:`<label>Jenis pendampingan<input name="supportType" placeholder="Contoh: proofreading, konsultasi"></label><label>Topik penelitian<input name="topic" placeholder="Topik Anda"></label>`,ppt:`<label class="full">Materi presentasi<input name="material" placeholder="Ringkasan materi yang akan dikirim melalui WhatsApp"></label><label class="full">Arahan desain<input name="designDirection" placeholder="Gambarkan referensi desain atau gaya yang diinginkan"></label>`,design:`<label>Jenis desain<input name="designType" placeholder="Contoh: feed, poster"></label><label>Ukuran/format<input name="size" placeholder="Contoh: 1080 × 1080 px"></label>`,video:`<label>Durasi video<input name="duration" placeholder="Contoh: 45 detik"></label><label>Jenis editing<input name="editingType" placeholder="Contoh: subtitle, promo"></label><label class="full">Catatan footage<input name="footageNote" placeholder="Jelaskan bahan video yang akan dikirim melalui WhatsApp"></label>`,data:`<label>Jenis kebutuhan<input name="needType" placeholder="Contoh: input data, rumus"></label><label>Software<input name="software" placeholder="Contoh: Excel"></label><label class="full">Catatan data/materi<input name="dataNote" placeholder="Jelaskan jenis data atau materi yang akan dikirim melalui WhatsApp"></label>`,website:`<label>Jenis website<input name="websiteType" placeholder="Contoh: landing page, portfolio"></label><label>Jumlah halaman<input name="pages" type="number" min="1" placeholder="Jumlah halaman"></label><label class="full">Fitur yang dibutuhkan<input name="features" placeholder="Jelaskan fitur yang dibutuhkan"></label><label class="full">Referensi website<input name="siteReference" placeholder="Nama atau gambaran website referensi"></label>`};return fields[category]||''}
-function openCheckout(){const selected=cart.filter(item=>item.selected!==false);if(!selected.length){toast('Pilih tugas yang ingin diproses terlebih dahulu');return}if(!activeOrder)createActiveOrder();closeCart();document.getElementById('overlay').classList.add('open');document.getElementById('checkoutModal').classList.add('open');document.getElementById('checkoutModal').setAttribute('aria-hidden','false');document.body.classList.add('locked');renderCheckoutItems();document.getElementById('checkoutForm').elements.name.focus()}
-function startNewCheckout(){if(!cart.some(item=>item.selected!==false)){toast('Pilih tugas yang ingin diproses terlebih dahulu');return}createActiveOrder();openCheckout()}
-function saveCheckoutDraft(){if(!activeOrder)return;const customerForm=document.getElementById('checkoutForm');activeOrder.customer={name:customerForm.elements.name.value,phone:customerForm.elements.phone.value};document.querySelectorAll('.task-checkout').forEach(section=>{const task={};section.querySelectorAll('[name]').forEach(field=>task[field.name]=field.value);activeOrder.tasks[section.dataset.taskId]=task});saveActiveOrder()}
-function renderCheckoutItems(){const selected=cart.filter(item=>item.selected!==false);document.getElementById('checkoutItems').innerHTML=selected.map(item=>{const service=product(item.id),category=catById(service.category);if(service.configured)return configuredCheckoutItem(item,service,category);return `<section class="task-checkout" data-task-id="${item.id}" data-category="${service.category}"><div class="task-checkout-heading"><span class="eyebrow">${category.name}</span><h3>${service.name}</h3><p>${money(service.price)}${service.unit?` / ${service.unit}`:''}</p></div><div class="checkout-line"><label>${quantityLabel(service)}<input class="checkout-qty" data-id="${service.id}" type="number" min="1" step="1" value="${item.qty}" aria-label="${quantityLabel(service)} untuk ${service.name}"></label><strong data-line-total="${service.id}">${money(lineTotal(item))}</strong></div><div class="detail-fields">${detailFields(service)}<label>Tenggat tugas<input name="deadline" type="date"></label><label class="full">Brief atau instruksi khusus<textarea name="brief" rows="3" placeholder="Tuliskan instruksi untuk tugas ini"></textarea></label><label class="full">Permintaan pengerjaan ekspres<select name="rushType"><option value="">Tidak ada</option><option value="rush-24">Selesai dalam 24 jam (+30%, jika kapasitas tersedia)</option><option value="rush-12">Kurang dari 12 jam (+50%, jika kapasitas tersedia)</option></select></label></div><p class="task-estimate" data-task-estimate></p></section>`}).join('')+`<div class="checkout-grand-total" id="checkoutGrandTotal"></div>`;
-  const form=document.getElementById('checkoutForm');form.elements.name.value=activeOrder.customer.name||'';form.elements.phone.value=activeOrder.customer.phone||'';
-  document.querySelectorAll('.task-checkout').forEach(section=>{const saved=activeOrder.tasks[section.dataset.taskId]||{};section.querySelectorAll('[name]').forEach(field=>{if(saved[field.name]!==undefined)field.value=saved[field.name]})});updateCheckoutEstimates()}
-function escapeText(value){return value.replace(/[&<>]/g, character=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[character])}
-function configuredCheckoutItem(item,service,category){
-  const details=configuredDetails(service,item.details||{});
-  return `<section class="task-checkout" data-task-id="${item.id}"><span class="eyebrow">${category.name}</span><h3>${service.name}</h3><dl class="configured-summary">${details.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeText(value)}</dd></div>`).join('')}</dl><p class="task-estimate">Estimasi Total Harga · ${estimateLabel(lineTotal(item))}</p></section>`;
+
+function renderCatalog() {
+  const query = $('serviceSearch').value.trim().toLocaleLowerCase('id-ID');
+  const searching = Boolean(query);
+  const category = catById(browse.category);
+  const types = Object.entries(helpKinds).map(([id, [label, description]]) => ({
+    id, label, description, count: catalogItems.filter(service => service.category === browse.category && kindOf(service) === id).length
+  })).filter(type => type.count);
+  if (!types.some(type => type.id === browse.kind)) browse.kind = types.find(type => type.id === 'work')?.id || types[0]?.id || '';
+  $('categoryTabs').innerHTML = categories.map(entry => `<button type="button" class="category-choice" data-category="${entry.id}" aria-pressed="${entry.id === browse.category}" aria-controls="serviceGroups">${icon(entry.icon)}<span>${entry.short}</span></button>`).join('');
+  $('categoryTabs').hidden = searching;
+  $('catalogReset').hidden = !category && !searching;
+  $('helpTypes').hidden = !category || searching;
+  $('helpTypes').innerHTML = !category ? '' : `<h3>${category.name}</h3><div class="help-choices">${types.map(type => `<button type="button" class="help-choice" data-kind="${type.id}" aria-pressed="${type.id === browse.kind}" aria-controls="serviceGroups"><strong>${type.label} <span>(${type.count})</span></strong><small>${type.description}</small></button>`).join('')}</div>`;
+  $('searchKind').parentElement.hidden = !searching;
+  $('searchKind').value = browse.filter;
+  const matches = searching ? catalogItems.filter(service => {
+    const text = [service.name, service.desc, catById(service.category).name, searchTerms[service.category], helpKinds[kindOf(service)][0]].flat().join(' ').toLocaleLowerCase('id-ID');
+    return (!browse.filter || kindOf(service) === browse.filter) && query.split(/\s+/).every(word => text.includes(word));
+  }) : catalogItems.filter(service => service.category === browse.category && kindOf(service) === browse.kind);
+  $('catalogCount').textContent = searching || category ? `${matches.length} layanan ditemukan` : 'Pilih kategori untuk melihat jenis bantuan yang tersedia.';
+  const cards = matches.slice(0, browse.limit).map(service => `<article class="market-card">
+    ${searching ? `<small class="market-context">${catById(service.category).short} · ${helpKinds[kindOf(service)][0]}</small>` : ''}
+    <h4>${service.name}</h4><strong class="market-price">${listPrice(service)}</strong>
+    <div class="service-actions"><button type="button" class="detail-button" data-detail="${service.id}">Lihat Detail</button><button type="button" class="add-button" data-add="${service.id}">Pilih Layanan</button></div>
+  </article>`).join('');
+  $('serviceGroups').innerHTML = cards || (searching ? '<p class="no-results">Layanan belum ditemukan. Coba kata kunci lain atau reset filter.</p>' : '');
+  $('catalogMore').hidden = matches.length <= browse.limit;
 }
-function taskDetails(id){const section=document.querySelector(`.task-checkout[data-task-id="${id}"]`),result={};section?.querySelectorAll('[name]').forEach(field=>result[field.name]=field.value);return result}
-function updateCheckoutEstimates(){let totalEstimate=0;document.querySelectorAll('.task-checkout').forEach(section=>{const item=cart.find(row=>row.id===section.dataset.taskId);if(!item)return;if(product(item.id).configured){totalEstimate+=lineTotal(item)??0;return}const details=taskDetails(item.id),rush=additionalFees.find(fee=>fee.id===details.rushType),base=lineTotal(item),estimate=Math.round(base*(1+(rush?.rate||0)));totalEstimate+=estimate;section.querySelector('[data-line-total]').textContent=money(base);section.querySelector('[data-task-estimate]').textContent=`Estimasi tugas: ${money(estimate)}${rush?` (termasuk ${rush.label})`:''}`});const totalElement=document.getElementById('checkoutGrandTotal');if(totalElement)totalElement.innerHTML=`<span>Total estimasi tugas terpilih</span><strong>${cart.some(i=>i.selected!==false&&lineTotal(i)!==null)?money(totalEstimate):quoteLabel}</strong><small>${cart.some(i=>i.selected!==false&&lineTotal(i)===null)?quoteLabel + '. ':''}Harga “mulai dari” dan kebutuhan khusus dikonfirmasi admin. Permintaan ekspres bergantung pada kapasitas tim.</small>`}
-function submitCheckout(e){
-  e.preventDefault();
-  const form=e.currentTarget;
-  if(!form.reportValidity())return;
-  saveCheckoutDraft();
-  const selected=cart.filter(item=>item.selected!==false);
-  if(!selected.length){toast('Pilih tugas yang ingin diproses terlebih dahulu');return}
-  const adminGroups={};
-  selected.forEach(item=>{const service=product(item.id),number=service.whatsappNumber||whatsappByCategory[service.category];(adminGroups[number]??=[]).push({item,service,details:taskDetails(item.id)})});
-  const groupNumbers=Object.keys(adminGroups).sort((a,b)=>admins.findIndex(admin=>admin.number===a)-admins.findIndex(admin=>admin.number===b));
-  const codeSuffix=number=>adminByNumber[number].code;
-  const orderLinks=groupNumbers.map(number=>{
-    const adminCode=`${activeOrder.code}-${codeSuffix(number)}`;
-    const tasks=adminGroups[number];
-    let subtotal=0,totalEstimate=0,priced=0,pending=0;
-    const workDetails=tasks.map(({item,service,details},index)=>{
-      if(service.configured){
-        const details=item.details||{};
-        const {rate,subtotal:base,express,total}=configuredPrice(service,details);
-        if(total===null)pending++;
-        else {priced++;subtotal+=base;totalEstimate+=total}
-        const fields=configuredDetails(service,details).map(([label,value])=>label+': '+value);
-        if(service.minimum)fields.push('Tarif per halaman: '+money(rate),'Subtotal: '+money(base));
-        if(service.id==='handwriting-work')fields.push('Biaya ekspres: '+money(express));
-        fields.push('Estimasi total: '+estimateLabel(total));
-        return [`${index+1}. ${service.name}`,...fields].join('\n');
-      }
-      priced++;
-      const base=lineTotal(item),rush=additionalFees.find(fee=>fee.id===details.rushType),estimate=Math.round(base*(1+(rush?.rate||0)));
-      subtotal+=base;totalEstimate+=estimate;
-      const specifics=Object.entries(details).filter(([key,value])=>value&& !['deadline','brief','rushType'].includes(key)).map(([key,value])=>`${key}: ${value}`).join('; ')||'-';
-      return `${index+1}. ${service.name}\nKategori: ${catById(service.category).name}\nJumlah: ${item.qty}${service.unit?` ${service.unit}`:''}\nHarga estimasi tugas: ${money(estimate)}${rush?` (${rush.label})`:''}\nDeadline tugas: ${details.deadline||'-'}\nBrief/instruksi: ${details.brief||'-'}\nDetail pekerjaan: ${specifics}`;
+
+function renderPackages() {
+  $('packageGrid').innerHTML = packages.map(service => `<article class="market-card">
+    <h4>${service.name}</h4><strong class="market-price">${listPrice(service)}</strong>
+    <div class="service-actions"><button type="button" class="detail-button" data-detail="${service.id}">Lihat Detail</button><button type="button" class="add-button" data-add="${service.id}">Pilih Layanan</button></div>
+  </article>`).join('');
+}
+
+function showServiceDetail(id, trigger) {
+  const service = product(id);
+  if (!service) return;
+  const pricing = service.pricing?.choices;
+  const scope = Array.isArray(service.desc) ? service.desc : [service.scope || service.desc];
+  const handwriting = id === 'handwriting-work';
+  $('serviceDetailContent').innerHTML = `
+    <span class="eyebrow">${catById(service.category).name}</span>
+    <h2>${service.name}</h2><p>${helpKinds[kindOf(service)][0]}</p>
+    <div class="detail-price"><strong>${listPrice(service)}</strong></div>
+    <h3>Cakupan layanan</h3><ul class="detail-list">${scope.map(line => `<li>${line}</li>`).join('')}</ul>
+    ${pricing ? `<h3>${service.pricing.label}</h3><ul class="detail-list">${pricing.map(choice => `<li><strong>${choiceCaption(choice, service)}</strong>${choice[2] ? `<p>${choice[2]}</p>` : ''}</li>`).join('')}</ul>` : ''}
+    ${service.minimum ? `<p>Minimum biaya setara ${service.minimum} halaman.</p>` : ''}
+    ${service.normalPrice ? `<p>Harga satuan sebelum bundel ${money(service.normalPrice)}.</p>` : ''}
+    ${handwriting ? `<h3>Kertas, penerimaan, dan ekspres</h3><ul class="detail-list">${['paper', 'delivery'].map(key => `<li>${service.fields.find(field => field.key === key).choices.map(([label]) => label).join(' · ')}</li>`).join('')}<li>Reguler tanpa biaya tambahan. ${additionalFees.slice(0, 2).map(fee => fee.name + ' ' + fee.label).join(' · ')}.</li></ul>` : ''}
+    ${service.note ? `<p>${service.note}</p>` : ''}
+    ${service.quote ? '<p>Admin mengonfirmasi penawaran berdasarkan rincian pesanan.</p>' : ''}
+    ${kindOf(service) === 'work' ? '<p>Ketentuan layanan mencakup maksimal dua revisi minor.</p>' : ''}
+    ${['writing', 'thesis'].includes(service.category) ? `<p>${integrity}</p>` : ''}
+    <div class="detail-modal-actions"><button type="button" class="button" data-add="${id}" data-close-detail>Pilih Layanan</button></div>`;
+  showPanel('serviceDetailModal', trigger);
+}
+
+const legacyFields = {
+  writing: [textField('documentType','Jenis dokumen'), textField('topic','Judul atau topik'), textField('guide','Pedoman atau template')],
+  thesis: [textField('program','Program studi'), textField('topic','Topik penelitian'), textField('guide','Pedoman kampus')],
+  ppt: [textField('topic','Topik presentasi'), textField('material','Materi yang tersedia'), textField('designDirection','Konsep atau gaya desain')],
+  design: [textField('designType','Kebutuhan desain'), textField('size','Ukuran atau format'), textField('designDirection','Tema, warna, atau referensi')],
+  video: [textField('duration','Durasi video'), textField('editingType','Jenis editing'), textField('format','Format output'), textField('footageNote','Footage yang tersedia'), textField('reference','Referensi editing')],
+  data: [textField('needType','Kebutuhan data'), textField('software','Software'), textField('dataNote','Materi yang tersedia')],
+  website: [textField('websiteType','Jenis website'), textField('purpose','Tujuan website'), textField('features','Fitur yang dibutuhkan'), textField('siteReference','Referensi desain'), textField('material','Materi yang tersedia')]
+};
+const thesisSupport = [
+  options('level','Jenjang pendidikan',[['','Pilih jika relevan'],'S1','S2','S3']),
+  textField('program','Program studi'), textField('topic','Topik penelitian'),
+  textField('progress','Progres penelitian'), textField('supportType','Pendampingan yang dibutuhkan')
+];
+const unitLabels = {'5 slide':'Jumlah paket 5 slide', '2 halaman':'Jumlah spread', section:'Jumlah section atau halaman'};
+const rushField = options('rushType','Permintaan pengerjaan ekspres', [
+  ['','Reguler'], ...additionalFees.slice(0,2).map(fee => [fee.id, fee.name + ' (' + fee.label + ')'])
+]);
+
+function fieldsFor(service) {
+  if (service.configured) return [...(service.pricing ? [service.pricing] : []), ...service.fields];
+  const consultation = kindOf(service) === 'consultation';
+  const thesisPlan = service.id === 'full-thesis-assistant' || service.id === 'full-thesis-assessment';
+  const quantity = unitLabels[service.unit] || (service.unit ? 'Jumlah ' + service.unit : service.category === 'video' ? 'Jumlah video' : 'Jumlah pesanan');
+  const specifics = thesisPlan ? thesisSupport : consultation ? [textField('topic','Topik konsultasi'), textField('needType','Kendala atau kebutuhan')] : legacyFields[service.category];
+  return [
+    ...specifics,
+    textField('quantity',quantity,'number',{required:true}),
+    textField('deadline',consultation ? 'Jadwal yang diinginkan' : 'Deadline','date',{required:true}),
+    textField('brief',consultation ? 'Catatan tambahan' : 'Brief dan catatan tambahan','textarea'),
+    ...(!consultation ? [rushField] : [])
+  ];
+}
+
+function choiceCaption([value, rate], service) {
+  if (typeof rate === 'string') return rate;
+  if (rate === undefined) return value;
+  return value + ' · ' + (rate === null ? 'Harga Sesuai Brief' : money(rate) + (service.minimum ? ' / halaman' : ''));
+}
+
+function calculate(service, details) {
+  if (service.configured) {
+    const rate = service.fixed ?? (service.pricing.choices.find(([name]) => name === details[service.pricing.key]) || service.pricing.choices[0])[1];
+    if (rate === null) return {subtotal:null, express:0, total:null};
+    const subtotal = rate * (service.minimum ? Math.max(service.minimum, Number(details.pages) || 1) : 1);
+    const speed = {'Ekspres 24 jam':'rush-24', 'Ekspres kurang dari 12 jam':'rush-12'};
+    const express = Math.round(subtotal * (additionalFees.find(fee => fee.id === speed[details.speed])?.rate || 0));
+    return {rate, subtotal, express, total:subtotal + express};
+  }
+  const subtotal = service.price * (Number(details.quantity) || 1);
+  const express = Math.round(subtotal * (additionalFees.find(fee => fee.id === details.rushType)?.rate || 0));
+  return {subtotal, express, total:subtotal + express};
+}
+
+function renderField(field, service) {
+  const {key, label, type, choices, when, required} = field;
+  const attributes = `name="${key}" ${required ? 'required' : ''}`;
+  if (type === 'radio') {
+    return `<fieldset class="full option-packages"><legend>${label}</legend><div>${choices.map((choice, index) => `<label><input type="radio" ${attributes} value="${choice[0]}" ${index === 0 ? 'checked' : ''}><strong>${choiceCaption(choice, service)}</strong></label>`).join('')}</div></fieldset>`;
+  }
+  let input = `<input type="${type}" ${attributes}>`;
+  if (type === 'select') input = `<select ${attributes}>${choices.map(choice => `<option value="${choice[0]}">${choiceCaption(choice, service)}</option>`).join('')}</select>`;
+  if (type === 'textarea') input = `<textarea ${attributes} rows="3"></textarea>`;
+  if (type === 'number') {
+    input = `<input type="number" min="1" max="999999" step="1" inputmode="numeric" ${attributes}>`;
+    if (service.minimum) return `<div><label>${label}${input}</label><div class="qty-control page-stepper"><button type="button" data-step="-1" aria-label="Kurangi jumlah halaman">−</button><button type="button" data-step="1" aria-label="Tambah jumlah halaman">+</button></div></div>`;
+  }
+  return `<label ${type === 'textarea' ? 'class="full"' : ''} ${when ? 'data-conditional hidden' : ''}>${label}${input}</label>`;
+}
+
+const cartKey = 'clickdone-cart';
+const draftKey = 'clickdone-checkout-draft';
+const newRowKey = () => crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
+function readStorage(storage, key, fallback) {
+  try {return JSON.parse(storage.getItem(key)) ?? fallback} catch {return fallback}
+}
+const priorOrder = readStorage(localStorage,'clickdone-active-order',{});
+const savedRows = readStorage(localStorage,cartKey,[]);
+const draft = readStorage(sessionStorage,draftKey,{});
+let cart = Array.isArray(savedRows) ? savedRows.filter(row => product(row?.id)).map(row => {
+  const key = typeof row.key === 'string' ? row.key : newRowKey();
+  const details = draft[key] || row.details || priorOrder.tasks?.[row.id] || {};
+  const service = product(row.id);
+  if (!service.configured && !details.quantity) details.quantity = String(Math.max(1,Math.floor(Number(row.qty) || 1)));
+
+  return {key, id:row.id, details, done:Boolean(row.done && draft[key])};
+}) : [];
+let customer = {name:'',phone:''};
+let stage = 1;
+let activeRow = '';
+let orderCode = '';
+let toastTimer;
+let activePanel = '';
+let panelTrigger;
+
+function persistCart() {
+  sessionStorage.setItem(draftKey,JSON.stringify(Object.fromEntries(cart.map(row => [row.key,row.details]))));
+  localStorage.setItem(cartKey,JSON.stringify(cart.map(({key,id,done}) => ({key,id,done}))));
+}
+function saveCart() {
+  persistCart();
+  renderCart();
+}
+if ((Array.isArray(savedRows) && savedRows.some(row => !row?.key || row.details)) || priorOrder.code) saveCartStorageOnMigration();
+function saveCartStorageOnMigration() {
+  persistCart();
+  localStorage.removeItem('clickdone-active-order');
+}
+
+function toast(message) {
+  const notice = document.querySelector('.toast');
+  notice.textContent = message;
+  notice.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => notice.classList.remove('show'),2400);
+}
+
+function addToCart(id, separate = false) {
+  const service = product(id);
+  if (!service) return;
+  if (!separate && cart.some(row => row.id === id)) {
+    toast('Layanan sudah ada di keranjang. Pilih Tambah pesanan terpisah untuk kebutuhan lain.');
+    return;
+  }
+  orderCode = '';
+  cart.push({key:newRowKey(),id,details:{},done:false});
+  saveCart();
+  toast(service.name + ' ditambahkan ke keranjang.');
+}
+
+function renderCart() {
+  document.querySelectorAll('.cart-badge').forEach(badge => badge.textContent = cart.length);
+  $('cartContent').innerHTML = cart.length ? cart.map(row => {
+    const service = product(row.id);
+    return `<article class="cart-item"><div class="cart-item-top"><small>${catById(service.category).short}</small><button type="button" class="remove-item" data-remove="${row.key}" aria-label="Hapus ${service.name}">Hapus</button></div>
+    <h3>${service.name}</h3><p class="market-price">${listPrice(service)}</p><p class="cart-status">${row.done ? 'Detail tersimpan' : 'Menunggu detail checkout'}</p>
+    <button type="button" class="detail-button" data-copy="${service.id}">Tambah pesanan terpisah</button></article>`;
+  }).join('') : '<div class="empty-cart"><h3>Keranjang masih kosong.</h3><p>Pilih layanan untuk memulai pesanan.</p></div>';
+  $('cartFoot').innerHTML = `
+    ${cart.length ? '<p class="selection-note">Estimasi harga akan dihitung setelah detail pemesanan dilengkapi.</p><button type="button" class="button" id="checkoutStart">Lanjutkan Checkout ↗</button>' : ''}
+    <a class="button button-outline" href="#services" data-continue-shopping>Lanjut Pilih Layanan</a>`;
+}
+
+function showPanel(id, trigger) {
+  if (!activePanel) panelTrigger = trigger || document.activeElement;
+  if (activePanel) {
+    $(activePanel).classList.remove('open');
+    $(activePanel).setAttribute('aria-hidden','true');
+  }
+  activePanel = id;
+  if (id) {
+    $(id).classList.add('open');
+    $(id).setAttribute('aria-hidden','false');
+  }
+  $('overlay').classList.toggle('open',Boolean(id) && id !== 'successView');
+  document.body.classList.toggle('locked',Boolean(id));
+  document.querySelectorAll('body > header, body > main, body > footer, body > .back-top').forEach(node => node.inert = Boolean(id));
+  if (id) $(id).querySelector('.icon-close, [tabindex="-1"]')?.focus();
+  else if (panelTrigger?.isConnected) panelTrigger.focus();
+}
+
+function setConditionalFields(form, fields) {
+  for (const field of fields.filter(field => field.when)) {
+    const control = form.elements.namedItem(field.key);
+    control.disabled = form.elements.namedItem(field.when[0]).value !== field.when[1];
+    control.parentElement.hidden = control.disabled;
+  }
+}
+
+function captureRow() {
+  const form = $('itemOrderForm');
+  const row = cart.find(item => item.key === activeRow);
+  if (!form || !row) return;
+  const service = product(row.id);
+  const fields = fieldsFor(service);
+  setConditionalFields(form, fields);
+  row.details = {...row.details,...Object.fromEntries(new FormData(form))};
+  row.done = form.checkValidity();
+  form.closest('.task-checkout').querySelector('[data-row-status]').textContent = row.done ? 'Sudah dilengkapi' : 'Belum dilengkapi';
+  const deliveryNotes = {
+    'Ambil langsung / COD sesuai kesepakatan':'Lokasi dan waktu pengambilan dikonfirmasi melalui WhatsApp.',
+    'Kurir atau pengiriman':'Biaya pengiriman dikonfirmasi secara terpisah.',
+    'Scan PDF':'Hasil tulisan tangan dipindai menjadi dokumen digital.'
+  };
+  const delivery = form.querySelector('[data-delivery-note]');
+  delivery.textContent = deliveryNotes[row.details.delivery] || '';
+  delivery.hidden = !delivery.textContent;
+  const estimate = form.querySelector('[data-task-estimate]');
+  const invalidQuantity = [...form.querySelectorAll('input[type="number"]')].some(input => !input.validity.valid);
+  estimate.innerHTML = invalidQuantity ? 'Masukkan jumlah berupa bilangan bulat positif.' : priceBreakdown(service,row.details);
+  persistCart();
+}
+
+function priceBreakdown(service, details) {
+  const {rate,subtotal,express,total} = calculate(service,details);
+  if (total === null) return '<strong>' + quoteLabel + '</strong>';
+  const unit = service.minimum ? `Tarif ${money(rate)} / halaman · Minimum biaya ${service.minimum} halaman<br>` : '';
+  const rush = express || service.id === 'handwriting-work' ? ` · Biaya ekspres ${money(express)}` : '';
+  return `${unit}Subtotal ${money(subtotal)}${rush}<br><strong>Estimasi Total Harga · ${money(total)}</strong>`;
+}
+
+function renderOrderForm(row, service) {
+  return `<form id="itemOrderForm" class="configured-order">
+    <div class="detail-fields">${fieldsFor(service).map(field => renderField(field,service)).join('')}</div>
+    <p data-delivery-note class="detail-help" hidden></p>
+    <p class="task-estimate" data-task-estimate role="status"></p>
+    ${service.note ? `<p class="detail-help">${service.note}</p>` : ''}
+    <button class="button" type="submit">Simpan detail</button>
+  </form>`;
+}
+
+function renderCheckout() {
+  $('checkoutStage').textContent = `Langkah ${stage} dari 3`;
+  $('checkoutTitle').textContent = stage === 1 ? 'Lengkapi detail pemesanan' : 'Tinjau pesanan Anda';
+  $('checkoutItems').innerHTML = stage === 1 ? cart.map((row,index) => {
+    const service = product(row.id);
+    const opened = row.key === activeRow;
+    return `<section class="task-checkout"><h3><button type="button" class="checkout-disclosure" data-task="${row.key}" aria-expanded="${opened}"><span>${index + 1}. ${service.name}</span><small data-row-status>${row.done ? 'Sudah dilengkapi' : 'Belum dilengkapi'}</small></button></h3>${opened ? renderOrderForm(row,service) : ''}</section>`;
+  }).join('') : reviewRows();
+  $('checkoutCustomer').hidden = stage !== 2;
+  $('checkoutActions').innerHTML = stage === 1
+    ? '<button type="button" class="button button-outline" data-return-cart>Kembali ke Keranjang</button><button type="button" class="button" data-review>Tinjau Estimasi</button>'
+    : '<button type="button" class="button button-outline" data-back-details>Kembali ke Detail</button><button type="submit" form="customerOrderForm" class="button">Lanjut ke WhatsApp ↗</button>';
+  if (stage !== 1) return;
+  const form = $('itemOrderForm');
+  if (!form) return;
+  const row = cart.find(item => item.key === activeRow);
+  for (const field of fieldsFor(product(row.id))) {
+    const control = form.elements.namedItem(field.key);
+    const fallback = field.required && field.type === 'number' ? '1' : undefined;
+    const stored = row.details[field.key] ?? fallback;
+    if (stored !== undefined) control.value = stored;
+  }
+  captureRow();
+}
+
+function openCheckout(key = '') {
+  if (!cart.length) return;
+  document.querySelector('.toast').classList.remove('show');
+  stage = 1;
+  activeRow = key || cart.find(row => !row.done)?.key || cart[0].key;
+  renderCheckout();
+  if (activePanel !== 'checkoutModal') showPanel('checkoutModal');
+}
+
+function goToReview() {
+  captureRow();
+  const incomplete = cart.find(row => !row.done);
+  if (incomplete) {
+    if (activeRow !== incomplete.key) openCheckout(incomplete.key);
+    $('itemOrderForm').reportValidity();
+    return;
+  }
+  stage = 2;
+  renderCheckout();
+  const form = $('customerOrderForm');
+  form.elements.name.value = customer.name;
+  form.elements.phone.value = customer.phone;
+  $('checkoutTitle').focus();
+}
+
+const escapeText = value => String(value).replace(/[&<>]/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[character]));
+
+function detailPairs(service, details) {
+  return fieldsFor(service).filter(field => !field.when || details[field.when[0]] === field.when[1]).flatMap(field => {
+    const value = details[field.key]?.trim();
+    if (!value) return [];
+    const choice = field.choices?.find(([label]) => label === value);
+    const display = typeof choice?.[1] === 'string' ? choice[1] : value;
+    return [[field.label, field.type === 'datetime-local' ? display.replace('T',' ') : display]];
+  });
+}
+
+function totals(rows) {
+  const amounts = rows.map(row => calculate(product(row.id),row.details));
+  const priced = amounts.filter(amount => amount.total !== null);
+  const pending = amounts.length - priced.length;
+  return (priced.length ? money(priced.reduce((sum,amount) => sum + amount.total,0)) : quoteLabel) +
+    (priced.length && pending ? ' · ' + pending + ' layanan menunggu penawaran admin' : '');
+}
+
+function reviewRows() {
+  return cart.map((row,index) => {
+    const service = product(row.id);
+    return `<section class="task-checkout"><h3>${index + 1}. ${service.name}</h3><dl class="configured-summary">${detailPairs(service,row.details).map(([label,value]) => `<div><dt>${label}</dt><dd>${escapeText(value)}</dd></div>`).join('')}</dl>
+    <p class="task-estimate">${priceBreakdown(service,row.details)}</p><button type="button" class="detail-button" data-edit-order="${row.key}">Edit Detail</button></section>`;
+  }).join('') + `<div class="checkout-grand-total"><span>Estimasi Total Harga</span><strong>${totals(cart)}</strong><small>${transparency}</small></div>`;
+}
+
+function makeOrderCode() {
+  const now = new Date();
+  const date = now.getFullYear() + String(now.getMonth()+1).padStart(2,'0') + String(now.getDate()).padStart(2,'0');
+  const key = 'clickdone-order-sequence-' + date;
+  const sequence = (Number(localStorage.getItem(key)) || 0) + 1;
+  localStorage.setItem(key,String(sequence));
+  return 'CD-' + date + '-' + String(sequence).padStart(3,'0');
+}
+
+function showConfirmation() {
+  if (!orderCode) orderCode = makeOrderCode();
+  const groups = new Map();
+  for (const row of cart) {
+    const service = product(row.id);
+    const number = service.whatsappNumber || whatsappByCategory[service.category];
+    if (!groups.has(number)) groups.set(number,[]);
+    groups.get(number).push(row);
+  }
+  $('mainOrderCode').textContent = orderCode;
+  $('waLinks').innerHTML = [...groups].map(([number,rows]) => {
+    const admin = adminByNumber[number];
+    const handwriting = rows.some(row => row.id === 'handwriting-work');
+    const name = handwriting ? (rows.length === rows.filter(row => row.id === 'handwriting-work').length ? 'Admin 2 · Penulisan Tangan' : 'Admin 2') : rows.some(row => product(row.id).configured) ? 'Admin 1 · Penulisan & Penelitian' : admin.name;
+    const code = orderCode + '-' + admin.code;
+    const summary = totals(rows);
+    const work = rows.map((row,index) => {
+      const service = product(row.id);
+      const {subtotal,express,total} = calculate(service,row.details);
+      const costs = total === null ? [quoteLabel] : ['Subtotal: ' + money(subtotal), ...(express ? ['Biaya ekspres: ' + money(express)] : []), 'Estimasi total: ' + money(total)];
+      return [`${index + 1}. ${service.name}`, ...detailPairs(service,row.details).map(([label,value]) => label + ': ' + value), ...costs].join('\n');
     }).join('\n\n');
-    const message=`Hallo Donchie! 👋\n\nSaya ingin mengirim pesanan ClickDone.\n\nNama pelanggan: ${activeOrder.customer.name}\nNomor WhatsApp pelanggan: ${activeOrder.customer.phone}\nKode pesanan utama: ${activeOrder.code}\nKode kelompok admin: ${adminCode}\n\nRincian pekerjaan:\n${workDetails}\n\nSubtotal estimasi: ${priced?money(subtotal):quoteLabel}\nTotal estimasi termasuk permintaan ekspres: ${priced?money(totalEstimate):quoteLabel}${pending&&priced?'\n'+pending+' layanan menunggu penawaran admin.':''}\nHarga akhir akan dikonfirmasi admin setelah brief ditinjau.\n\nSetelah chat terbuka, saya akan melampirkan sendiri foto tugas, dokumen, materi, atau referensi dan menekan tombol Kirim.`;
-    const handwriting=tasks.some(({service})=>service.id==='handwriting-work');
-    const admin=handwriting?(tasks.some(({service})=>service.category==='video')?'Admin 2 · Penulisan Tangan & Video Editing':'Admin 2 · Penulisan Tangan'):tasks.some(({service})=>service.configured)?'Admin 1 · Penulisan & Penelitian':adminByNumber[number].name;
-    return {number,admin,code:adminCode, services:tasks.map(({service})=>service.name), summary:(priced?money(totalEstimate):quoteLabel)+(pending&&priced?' · '+pending+' menunggu penawaran':''),url:`https://wa.me/${number}?text=${encodeURIComponent(message)}`};
-  });
-  activeOrder.adminCodes=Object.fromEntries(orderLinks.map(link=>[link.number,link.code]));
-  saveActiveOrder();
-  document.getElementById('mainOrderCode').textContent=activeOrder.code;
-  document.getElementById('waLinks').innerHTML=orderLinks.map(link=>`<article class="wa-order"><p><b>${link.admin}</b><span>${link.code}</span></p><ul>${link.services.map(name=>`<li>${name}</li>`).join('')}</ul><strong>${link.summary}</strong><a class="wa-link" href="${link.url}" target="_blank" rel="noopener noreferrer"><span>Kirim Pesanan ke ${link.admin}</span><span>Buka WhatsApp ↗</span></a></article>`).join('');
-  closeCheckout();
-  document.getElementById('successView').classList.add('open');
-  document.body.classList.add('locked');
+    const message = `Halo Admin ClickDone! Saya ingin mengonfirmasi pesanan.\n\nNama: ${customer.name}\nWhatsApp: ${customer.phone}\nKode: ${code}\n\n${work}\n\nEstimasi kelompok: ${summary}\n\nMohon konfirmasi ketersediaan dan detail pengerjaannya. Terima kasih!`;
+    return `<article class="wa-order"><p><b>${name}</b><span>${code}</span></p><ul>${rows.map(row => `<li>${product(row.id).name}</li>`).join('')}</ul><strong>${summary}</strong><a class="wa-link" href="https://wa.me/${number}?text=${encodeURIComponent(message)}" target="_blank" rel="noopener noreferrer">Buka WhatsApp ↗</a></article>`;
+  }).join('');
+  showPanel('successView');
 }
-function closeServiceDetail(){const modal=document.getElementById('serviceDetailModal');if(!modal.classList.contains('open'))return;document.getElementById('serviceDetailModal').classList.remove('open');document.getElementById('serviceDetailModal').setAttribute('aria-hidden','true');document.getElementById('overlay').classList.remove('open');document.body.classList.remove('locked');if(document.getElementById('serviceDetailContent').dataset.fromCart==='true')openCart()}
-function closeCheckout(){document.getElementById('checkoutModal').classList.remove('open');document.getElementById('checkoutModal').setAttribute('aria-hidden','true');document.getElementById('overlay').classList.remove('open');document.body.classList.remove('locked')}
-function returnToCart(){closeCheckout();document.getElementById('successView').classList.remove('open');renderCart();openCart()}
-function init(){
-  document.getElementById('year').textContent=new Date().getFullYear();
-  renderCatalog();renderPackages();renderFaq();renderTerms();renderCart();
-  document.querySelectorAll('[data-portfolio]').forEach(link=>link.href=portfolioUrl);
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.getElementById('serviceDetailModal').classList.contains('open'))closeServiceDetail()});
-  document.getElementById('serviceSearch').addEventListener('input',()=>{renderCatalog();renderPackages()});
-  document.getElementById('categoryFilter').addEventListener('change',()=>{renderCatalog();renderPackages()});
-  document.getElementById('categoryTabs').addEventListener('click',e=>{const button=e.target.closest('[data-category]');if(!button)return;document.getElementById('categoryFilter').value=button.dataset.category;renderCatalog();renderPackages()});
-  document.addEventListener('click',e=>{
-    const edit=e.target.closest('[data-edit]');if(edit){closeCart();showServiceDetail(edit.dataset.edit,true);return}
-    const add=e.target.closest('[data-add]');if(add){addToCart(add.dataset.add);if(add.hasAttribute('data-close-detail'))closeServiceDetail();return}
-    const detail=e.target.closest('[data-detail]');if(detail){showServiceDetail(detail.dataset.detail);return}
-    if(e.target.closest('[data-detail-close]')){closeServiceDetail();return}
-    const quantity=e.target.closest('[data-qty]');if(quantity){const item=cart.find(i=>i.id===quantity.dataset.id);if(item){item.qty=Math.max(1,item.qty+Number(quantity.dataset.qty));saveCart()}return}
-    const remove=e.target.closest('[data-remove]');if(remove){cart=cart.filter(i=>i.id!==remove.dataset.remove);saveCart();return}
-    const selection=e.target.closest('[data-select-task]');if(selection){const item=cart.find(row=>row.id===selection.dataset.selectTask);if(item){item.selected=selection.checked;saveCart()}return}
-    const scroll=e.target.closest('[data-scroll]');if(scroll){document.getElementById(scroll.dataset.scroll)?.scrollIntoView({behavior:'smooth'});return}
-    if(e.target.closest('#cartContent a[href="#services"]')){closeCart();return}
-    if(e.target.closest('.cart-trigger')||e.target.closest('.cart-open')){openCart();return}
-    if(e.target.closest('.icon-close')){closeCart();closeCheckout();closeServiceDetail();return}
-    if(e.target.id==='checkoutStart'){openCheckout();return}
-    if(e.target.id==='newCheckout'){startNewCheckout();return}
-    if(e.target.closest('[data-return-cart]')){returnToCart();return}
-    if(e.target.id==='clearCart'){if(confirm('Kosongkan semua isi keranjang?')){cart=[];activeOrder=null;saveActiveOrder();saveCart()}return}
-    if(e.target.id==='overlay'){closeCart();closeCheckout();closeServiceDetail()}
+
+function init() {
+  $('year').textContent = new Date().getFullYear();
+  document.querySelectorAll('[data-portfolio]').forEach(link => link.href = portfolioUrl);
+  renderCatalog();
+  renderPackages();
+  renderFaq();
+  renderTerms();
+  renderCart();
+  $('serviceSearch').addEventListener('input', () => {browse.limit = 9; renderCatalog()});
+  $('searchKind').addEventListener('change',event => {browse.filter = event.target.value; browse.limit = 9; renderCatalog()});
+  $('customerOrderForm').addEventListener('input',event => {
+    const {name,phone} = event.currentTarget.elements;
+    customer = {name:name.value,phone:phone.value};
   });
-  document.getElementById('faqList').addEventListener('click',e=>{const button=e.target.closest('.faq-question');if(!button)return;const answer=document.getElementById(button.getAttribute('aria-controls')),open=button.getAttribute('aria-expanded')==='true';button.setAttribute('aria-expanded',String(!open));answer.style.maxHeight=open?'0':`${answer.scrollHeight}px`});
-  document.getElementById('checkoutForm').addEventListener('submit',submitCheckout);
-  document.getElementById('checkoutForm').addEventListener('input',saveCheckoutDraft);
-  document.getElementById('checkoutItems').addEventListener('input',e=>{if(e.target.matches('.checkout-qty'))return;saveCheckoutDraft()});
-  document.getElementById('checkoutItems').addEventListener('change',e=>{const input=e.target.closest('.checkout-qty');if(input){const quantity=Math.max(1,Math.floor(Number(input.value)||1)),item=cart.find(row=>row.id===input.dataset.id);input.value=quantity;if(item){item.qty=quantity;saveCart()}}saveCheckoutDraft();updateCheckoutEstimates()});
-  document.querySelector('.menu-toggle').addEventListener('click',e=>{const button=e.currentTarget,links=document.getElementById('navLinks'),open=links.classList.toggle('open');button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Tutup menu':'Buka menu')});
-  document.getElementById('navLinks').addEventListener('click',e=>{if(e.target.closest('a')){document.getElementById('navLinks').classList.remove('open');document.querySelector('.menu-toggle').setAttribute('aria-expanded','false')}});
-  document.querySelector('.back-top').addEventListener('click',()=>window.scrollTo({top:0,behavior:'smooth'}));
-  window.addEventListener('scroll',()=>document.querySelector('.back-top').classList.toggle('visible',window.scrollY>500));
+  $('customerOrderForm').addEventListener('submit',event => {
+    event.preventDefault();
+    if (stage !== 2) return;
+    const {name,phone} = event.currentTarget.elements;
+    customer = {name:name.value.trim(),phone:phone.value.trim()};
+    if (!customer.name) {name.focus(); toast('Masukkan nama Anda.'); return}
+    showConfirmation();
+  });
+  $('checkoutItems').addEventListener('input',captureRow);
+  $('checkoutItems').addEventListener('submit',event => {
+    event.preventDefault();
+    captureRow();
+    const next = cart.find(row => !row.done);
+    activeRow = next?.key || '';
+    renderCheckout();
+    (next ? $('itemOrderForm')?.querySelector('input, select') : document.querySelector('[data-review]'))?.focus();
+  });
+  document.addEventListener('click',event => {
+    const button = event.target.closest('button');
+    const actions = button?.dataset || {};
+    if (actions.category || actions.kind || button?.id === 'catalogReset' || button?.id === 'catalogMore') {
+      if (actions.category) Object.assign(browse,{category:actions.category,kind:'',limit:9});
+      if (actions.kind) Object.assign(browse,{kind:actions.kind,limit:9});
+      if (button.id === 'catalogReset') {
+        Object.assign(browse,{category:'',kind:'',filter:'',limit:9});
+        $('serviceSearch').value = '';
+      }
+      if (button.id === 'catalogMore') browse.limit += 9;
+      renderCatalog();
+      if (actions.category) $('categoryTabs').querySelector('[aria-pressed="true"]').focus();
+      if (actions.kind) $('helpTypes').querySelector('[aria-pressed="true"]').focus();
+      if (button.id === 'catalogReset') $('serviceSearch').focus();
+      if (button.id === 'catalogMore' && button.hidden) $('serviceGroups').lastElementChild?.querySelector('button')?.focus();
+      return;
+    }
+    if (actions.detail) {showServiceDetail(actions.detail,button); return}
+    if (actions.add) {
+      addToCart(actions.add);
+      if ('closeDetail' in actions) showPanel('');
+      return;
+    }
+    if (actions.copy) {
+      addToCart(actions.copy,true);
+      $('cartContent').lastElementChild.querySelector('[data-remove]').focus();
+      return;
+    }
+    if (actions.remove) {
+      cart = cart.filter(row => row.key !== actions.remove);
+      orderCode = '';
+      saveCart();
+      ($('cartContent').querySelector('[data-remove]') || $('cartDrawer').querySelector('.icon-close')).focus();
+      return;
+    }
+    if (actions.task || actions.editOrder || 'backDetails' in actions) {
+      const key = actions.task || actions.editOrder || activeRow;
+      if (actions.task && key === activeRow) {activeRow = ''; renderCheckout()}
+      else openCheckout(key);
+      [...$('checkoutItems').querySelectorAll('[data-task]')].find(control => control.dataset.task === key)?.focus();
+      return;
+    }
+    if (actions.step) {
+      const pages = $('itemOrderForm').elements.pages;
+      pages.value = Math.max(1,Math.min(Number(pages.max),(Number(pages.value) || 1) + Number(actions.step)));
+      captureRow();
+      return;
+    }
+    if ('review' in actions) {goToReview(); return}
+    if ('returnCart' in actions) {renderCart(); showPanel('cartDrawer'); return}
+    if (button?.id === 'checkoutStart') {openCheckout(); return}
+    if (event.target.closest('.cart-trigger, .cart-open')) {showPanel('cartDrawer',button); return}
+    if (event.target.closest('[data-continue-shopping]')) {
+      event.preventDefault();
+      showPanel('');
+      $('services').scrollIntoView({block:'start'});
+      $('serviceSearch').focus({preventScroll:true});
+      return;
+    }
+    if (event.target.id === 'overlay' || button?.classList.contains('icon-close')) {showPanel(''); return}
+    if (button?.classList.contains('faq-question')) {
+      const answer = $(button.getAttribute('aria-controls'));
+      const open = button.getAttribute('aria-expanded') === 'true';
+      button.setAttribute('aria-expanded',String(!open));
+      answer.style.maxHeight = open ? '0' : answer.scrollHeight + 'px';
+    }
+  });
+  document.addEventListener('keydown',event => {
+    if (!activePanel) return;
+    if (event.key === 'Escape') {event.preventDefault(); showPanel(''); return}
+    if (event.key !== 'Tab') return;
+    const focusable = [...$(activePanel).querySelectorAll('button, a[href], input, select, textarea')].filter(node => node.getClientRects().length && !node.disabled);
+    const first = focusable[0], last = focusable.at(-1);
+    if (event.shiftKey && document.activeElement === first) {event.preventDefault(); last?.focus()}
+    if (!event.shiftKey && document.activeElement === last) {event.preventDefault(); first?.focus()}
+  });
+  const menu = document.querySelector('.menu-toggle');
+  const nav = $('navLinks');
+  function setMenu(open) {
+    nav.classList.toggle('open',open);
+    menu.setAttribute('aria-expanded',String(open));
+    menu.setAttribute('aria-label',open ? 'Tutup menu' : 'Buka menu');
+  }
+  menu.addEventListener('click',() => setMenu(!nav.classList.contains('open')));
+  nav.addEventListener('click',event => {if (event.target.closest('a')) setMenu(false)});
+  const back = document.querySelector('.back-top');
+  back.addEventListener('click',() => window.scrollTo({top:0,behavior:'smooth'}));
+  window.addEventListener('scroll',() => back.classList.toggle('visible',window.scrollY > 500));
 }
 document.addEventListener('DOMContentLoaded',init);
